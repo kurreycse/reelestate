@@ -56,7 +56,7 @@ export const DUMMY_LISTINGS: DummyListing[] = Array.from({ length: 50 }, (_, ind
     total_floors: propertyType === "Apartment" ? 12 + (index % 8) : undefined,
     parking_spaces: propertyType === "Plot" ? undefined : 1 + (index % 2),
     project_name: projectNames[index % projectNames.length],
-    posted_by: (["owner", "agent", "builder"] as const)[index % 3],
+    posted_by: (["owner", "broker", "builder"] as const)[index % 3],
     amenities: amenities[index % amenities.length],
     view_count: 184 + ((index * 137) % 4700),
   };

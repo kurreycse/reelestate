@@ -11,8 +11,9 @@ export interface Profile {
   id: string;
   first_name: string;
   last_name: string;
-  email: string;
+  email?: string | null;
   instagram_id?: string;
+  public_handle?: string;
   phone_e164?: string;
   account_type?: "buyer" | "owner" | "broker" | "builder";
   operating_city?: string | null;
@@ -75,7 +76,7 @@ export interface Listing {
     | "west"
     | "north_west";
   project_name?: string;
-  posted_by?: "owner" | "agent" | "builder";
+  posted_by?: "owner" | "broker" | "agent" | "builder";
   amenities?: string[];
   view_count?: number;
   completion_count?: number;

@@ -21,9 +21,12 @@ import {
   Clock3,
   Eye,
   Home,
+  Heart,
   Loader2,
   LockKeyhole,
   LogOut,
+  LayoutGrid,
+  List,
   MapPin,
   Menu,
   MessageCircle,
@@ -45,6 +48,7 @@ import {
   Video,
   Zap,
   X,
+  ArrowRight,
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { recordEngagement } from "../lib/analytics";
@@ -225,6 +229,7 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+  const [instagramId, setInstagramId] = useState("");
   const [accountType, setAccountType] = useState<"buyer" | "owner" | "broker" | "builder">("buyer");
   const [operatingCity, setOperatingCity] = useState<SupportedCity>("Raipur");
   const busy = busyAction !== "none";
@@ -295,14 +300,16 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
     const { data, error: registrationError } = await supabase.rpc("complete_phone_registration", {
       p_first_name: firstName.trim(),
       p_last_name: lastName.trim(),
-      p_email: email.trim(),
-      p_instagram_id: null,
+      p_email: email.trim() || null,
+      p_instagram_id: instagramId.trim() || null,
       p_account_type: accountType,
       p_operating_city: accountType === "buyer" ? null : operatingCity,
     });
     if (registrationError || !data) {
       console.warn("Phone profile onboarding failed", { code: registrationError?.code });
-      setError("We couldn't finish setting up your profile. Check your details and try again.");
+      setError(registrationError?.code === "23505"
+        ? "That Instagram ID is already linked to another Reelestate account."
+        : "We couldn't finish setting up your profile. Check your details and try again.");
       setBusyAction("none");
       return;
     }
@@ -330,7 +337,8 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
               <div className="login-onboarding-fields">
                 <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={80} required /></label>
                 <label>Last name<input autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} maxLength={80} required /></label>
-                <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required /></label>
+                <label>Email address <small>(optional)</small><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} /></label>
+                <label>Instagram ID <small>(optional)</small><input value={instagramId} onChange={(event) => setInstagramId(event.target.value.replace(/^@/, ""))} placeholder="yourusername" maxLength={30} pattern="[A-Za-z0-9._]{1,30}" /></label>
               </div>
               <label className="login-onboarding-role">How will you use ReelEstate?
                 <div className="login-onboarding-role-grid">{([ ["buyer", "Browse homes"], ["owner", "Property owner"], ["broker", "Broker / agent"], ["builder", "Builder"] ] as const).map(([value, label]) => <button type="button" key={value} className={accountType === value ? "selected" : ""} onClick={() => setAccountType(value)}>{label}</button>)}</div>
@@ -345,7 +353,7 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
               <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || !consentAccepted || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Continue with OTP"}<span aria-hidden="true">→</span></button>
               <div className="login-consent"><input id="login-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} /><label htmlFor="login-consent">By clicking here you accept <Link href="/terms-conditions">Terms &amp; Conditions</Link></label></div>
             </form> : <form onSubmit={verifyOtp}>
-              <label className="login-otp-label">6-digit verification code<input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="• • • • • •" minLength={6} maxLength={6} required /></label>
+              <label className="login-otp-label">6-digit verification code<div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
               <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Verifying…" : "Verify & Continue"}<span aria-hidden="true">→</span></button>
               <div className="login-otp-links"><button type="button" disabled={busy} onClick={() => { setOtp(""); setOtpSent(false); setError(""); }}>Change mobile number</button><button type="button" disabled={busy} onClick={() => void sendOtp()}>Resend code</button></div>
             </form>}
@@ -366,7 +374,7 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
 function ProfileModal({ profile, onClose, onSaved, onDeleted, onReviewApprovals, pendingApprovals }: { profile: Profile; onClose: () => void; onSaved: (profile: Profile) => void; onDeleted: () => void; onReviewApprovals: () => void; pendingApprovals: number }) {
   const [firstName, setFirstName] = useState(profile.first_name);
   const [lastName, setLastName] = useState(profile.last_name);
-  const [email, setEmail] = useState(profile.email);
+  const [email, setEmail] = useState(profile.email || "");
   const [instagram, setInstagram] = useState(profile.instagram_id || "");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -385,7 +393,7 @@ function ProfileModal({ profile, onClose, onSaved, onDeleted, onReviewApprovals,
     <form onSubmit={save}><div className="form-grid two">
       <label>First name<input value={firstName} onChange={(e)=>setFirstName(e.target.value)} disabled={!editing} required maxLength={80}/></label>
       <label>Last name<input value={lastName} onChange={(e)=>setLastName(e.target.value)} disabled={!editing} required maxLength={80}/></label>
-    </div><label>Email address<input type="email" value={email} onChange={(e)=>setEmail(e.target.value)} disabled={!editing} required maxLength={254}/></label>
+    </div><label>Email address <small>(optional)</small><input type="email" value={email || ""} onChange={(e)=>setEmail(e.target.value)} disabled={!editing} maxLength={254}/></label>
     <label>Instagram ID<input value={instagram} onChange={(e)=>setInstagram(e.target.value)} disabled={!editing} placeholder="Not provided" maxLength={31} pattern="@?[A-Za-z0-9._]{1,30}"/></label>
     <label>Verified phone<input value={profile.phone_e164 || "Not available"} disabled/></label><label>Account type<input value={profile.role === "poster" ? "Property user" : profile.role} disabled/></label>
     {!editing && ["moderator", "admin"].includes(profile.role) && <button type="button" className="profile-review-approvals" onClick={onReviewApprovals}><ShieldCheck/><span>Review approvals</span><b>{pendingApprovals}</b></button>}
@@ -544,8 +552,23 @@ function PropertyTile({
   const videoRef = useRef<HTMLVideoElement>(null);
   const completionSent = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const [shortlisted, setShortlisted] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string>();
   const [videoBusy, setVideoBusy] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      setShortlisted(saved.includes(listing.id));
+    } catch { setShortlisted(false); }
+  }, [listing.id]);
+  const toggleShortlist = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      const next = shortlisted ? saved.filter((id) => id !== listing.id) : [...new Set([...saved, listing.id])];
+      localStorage.setItem("reelestate-shortlist-v1", JSON.stringify(next));
+      setShortlisted(!shortlisted);
+    } catch { setShortlisted(!shortlisted); }
+  };
   const toggle = async () => {
     if (isDummyListing(listing)) return;
     const v = videoRef.current;
@@ -608,7 +631,7 @@ function PropertyTile({
         /> : <video
           ref={videoRef}
           poster={listing.poster_url}
-          controls
+          controls={playing}
           playsInline
           preload="none"
           loop
@@ -639,6 +662,7 @@ function PropertyTile({
             <Play fill="currentColor" />
           )}
         </button>}
+        <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>
         <span className="video-tag">
           <Video /> {listing.instagram_source_url ? "Instagram reel" : "Video tour"}
         </span>
@@ -735,6 +759,8 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [area, setArea] = useState("all");
   const [furnishing, setFurnishing] = useState("all");
   const [postedBy, setPostedBy] = useState("all");
+  const [layout, setLayout] = useState<"grid" | "feed">("grid");
+  const [showAllFilters, setShowAllFilters] = useState(false);
   const [databaseLocalities, setDatabaseLocalities] = useState<string[]>([]);
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
   const cities = Object.keys(CITY_LOCALITIES) as SupportedCity[];
@@ -907,61 +933,57 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     if (area === "large" && sqft <= 2000) return false;
     return true;
   }), [items, appliedQuery, purpose, type, city, locality, budget, bedrooms, area, furnishing, postedBy]);
+  const featuredListing = items[0];
+  const propertyTypes = [
+    { value: "all", label: "All properties" },
+    { value: "Apartment", label: "Apartments" },
+    { value: "Villa", label: "Villas" },
+    { value: "Independent house", label: "Independent houses" },
+    { value: "Plot", label: "Plots" },
+  ];
   return (
     <section className="marketplace">
       <div className="market-hero">
-        <div>
-          <span className="eyebrow">Real estate, in motion</span>
-          <h1>
-            See the property
-            <br />
-            <em>before you visit.</em>
-          </h1>
-          <p>
-            Watch reviewed walkthroughs from owners and brokers. Shortlist the
-            places you like, then connect directly by call or WhatsApp.
-          </p>
+        <div className="market-hero-row">
+          <div className="market-hero-copy">
+            <span className="market-kicker"><Play fill="currentColor" /> Real estate, in motion</span>
+            <h1>See the property.<br /><em>before you visit.</em></h1>
+            <p>A better feel for your next home. Watch real walkthroughs, shortlist your favourites, and connect directly.</p>
+            <span className="market-review-note"><Check /> Every live listing is reviewed before publication.</span>
+          </div>
+          <article className="market-featured">
+            <div className={`market-featured-photo${featuredListing?.poster_url ? "" : " use-contact-sheet"}`} style={featuredListing?.poster_url
+              ? { backgroundImage: `url("${featuredListing.poster_url}")` }
+              : { backgroundImage: "url('/property-reel-contact-sheet.png')", backgroundPosition: "100% 0" }} />
+            <div className="market-featured-shade" />
+            <span className="market-featured-pill"><Play fill="currentColor" /> A home, not just a photo.</span>
+            {featuredListing && !isDummyListing(featuredListing)
+              ? <a className="market-featured-play" href={`/property/${featuredListing.id}`} aria-label="Watch featured property"><Play fill="currentColor" /></a>
+              : <button className="market-featured-play" type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })} aria-label="Explore property videos"><Play fill="currentColor" /></button>}
+            <div className="market-featured-caption">
+              <div><b>{featuredListing?.title || "Step inside your next chapter."}</b><span>{featuredListing ? `${featuredListing.locality}, ${featuredListing.city}` : "Real spaces. A whole new perspective."}</span></div>
+              <a href={featuredListing && !isDummyListing(featuredListing) ? `/property/${featuredListing.id}` : "#property-reels"}>Watch a reel <ArrowLeft className="market-arrow-up" /></a>
+            </div>
+          </article>
         </div>
-        <div className={`comparison-card ${marketStyles.promise}`}>
-          <span><Play /> <b>Watch</b><small>Real walkthroughs</small></span>
-          <span><Check /> <b>Shortlist</b><small>Compare clear details</small></span>
-          <span><MessageCircle /> <b>Contact</b><small>Call or WhatsApp directly</small></span>
-          <p><ShieldCheck /> Every live listing is reviewed before publication.</p>
-        </div>
+        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); setAppliedQuery(query.trim()); }}>
+          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label className="market-search-query"><span>Locality or property</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Where do you want to live?" /></label>
+          <label className="market-search-select market-budget"><span>Budget</span><select value={budget} onChange={(e) => setBudget(e.target.value)}><option value="all">Any budget</option><option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option><option value="mid">{purpose === "rent" ? "₹25k–₹50k" : "₹1 Cr–₹3 Cr"}</option><option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option></select></label>
+          <button className="market-search-submit" type="submit">Find a property <Search /></button>
+        </form>
+          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); }}>{value} <ArrowLeft /></button>)}</div>
       </div>
-      <div className={marketStyles.discovery}>
-        <span>Explore a city</span>
-        {cities.map((value) => (
-          <button key={value} className={city === value ? marketStyles.selected : ""} onClick={() => { setCity(value); setLocality("all"); }}>
-            {value}
-          </button>
-        ))}
-        {city !== "all" && localities.slice(0, 6).map((value) => (
-          <button key={value} className={locality === value ? marketStyles.selected : ""} onClick={() => setLocality(value)}>
-            {value}
-          </button>
-        ))}
+      <section className="market-properties" aria-labelledby="property-reels">
+      <div className="results-head" id="property-reels">
+        <div><span className="eyebrow">Properties for you</span><h2>Homes worth a closer look.</h2><p className="results-subtitle">Real walkthroughs, reviewed listings, and a better feel before you visit.</p></div>
+        <div className="market-results-meta"><span>{visibleItems.length} {visibleItems.length === 1 ? "listing" : "listings"}</span><span className="newest-label">Newest first</span></div>
       </div>
-      <form
-        className="search-panel"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setAppliedQuery(query.trim());
-        }}
-      >
-        <label className="market-search">
-          <Search />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by city, locality or property name"
-          />
-        </label>
-        <button className="search-button" type="submit">
-          Search
-        </button>
-      </form>
-      <div className="filter-row" aria-label="Property filters">
+      <div className="market-property-tools">
+        <div className="market-property-chips" aria-label="Quick property type filters">{propertyTypes.map((option) => <button type="button" key={option.value} className={(type === option.value ? "selected" : "")} onClick={() => setType(option.value)}>{option.label}</button>)}</div>
+        <button type="button" className={`market-all-filters${showAllFilters ? " selected" : ""}`} aria-expanded={showAllFilters} onClick={() => setShowAllFilters((value) => !value)}><SlidersHorizontal /> All filters</button>
+      </div>
+      <div className={`filter-row${showAllFilters ? " is-open" : ""}`} aria-label="Property filters">
         <span>
           <SlidersHorizontal /> Filters
         </span>
@@ -1070,21 +1092,12 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
         >
           <option value="all">Posted by anyone</option>
           <option value="owner">Owner</option>
-          <option value="agent">Agent</option>
+          <option value="broker">Broker</option>
           <option value="builder">Builder</option>
         </select>
         <button className="clear-filters" onClick={clear}>
           Clear all
         </button>
-      </div>
-      <div className="results-head" id="property-reels">
-        <div>
-          <span className="eyebrow">Properties for you</span>
-          <h2>
-            {visibleItems.length ? `${visibleItems.length} video ${visibleItems.length === 1 ? "property" : "properties"}` : "Video properties"}
-          </h2>
-        </div>
-        <span className="newest-label">Newest first</span>
       </div>
       {loading ? (
         <div className="market-loading">
@@ -1101,7 +1114,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
         </div>
       ) : visibleItems.length ? (
         <>
-          <div className="property-grid">
+          <div className={`property-grid${layout === "feed" ? " feed-layout" : ""}`}>
             {visibleItems.map((x) => (
               <PropertyTile
                 key={x.id}
@@ -1136,11 +1149,17 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
           </div>
         </div>
       )}
-      <section className="about-reelestate">
-        <span className="eyebrow">About ReelEstate</span>
-        <h2>Watch. Shortlist. Contact. Visit.</h2>
-        <p>Every live listing is reviewed before it appears. Video checked means the video and listing content were moderated; ownership, contact identity and availability are not independently verified. Find a place that feels right, then speak directly with its contact.</p>
       </section>
+      <section className="market-how">
+        <div className="market-how-heading"><span className="eyebrow">A clearer way to find a home</span><h2>From first look to front door.</h2></div>
+        <div className="market-how-steps">
+          <article><span className="market-step-icon"><Search /></span><b>Find your kind of place</b><p>Search by city, locality, property type, and budget.</p></article>
+          <article><span className="market-step-icon"><Play fill="currentColor" /></span><b>Take a video walkthrough</b><p>Get a better sense of the space before planning a visit.</p></article>
+          <article><span className="market-step-icon"><MessageCircle /></span><b>Talk directly</b><p>Shortlist a home and connect with its listing contact.</p></article>
+        </div>
+      </section>
+      <section className="market-post-cta"><div><span className="eyebrow">Have a property to share?</span><h2>Put your place in the picture.</h2><p>Post a walkthrough and help the right people find their next home.</p></div><button type="button" onClick={onRequireLogin}>Post your property <ArrowRight /></button></section>
+      <footer className="market-footer"><a className="market-footer-brand" href="#top">reelestate<span>.</span></a><span>Real homes. Real walkthroughs.</span><button type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })}>Explore listings <ArrowRight /></button></footer>
       {feedbackListing&&<FeedbackModal listing={feedbackListing} onClose={()=>setFeedbackListing(null)} onUpload={()=>{setFeedbackListing(null);onRequireLogin()}}/>}
     </section>
   );
@@ -1148,7 +1167,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
 
 function PublisherJourney({ onDirect, onInstagram, contactPhone, profile }: { onDirect: () => void; onInstagram: () => void; contactPhone: string; profile: Profile | null }) {
   const [step, setStep] = useState<"account" | "profile" | "source">(() => {
-    try { return localStorage.getItem("reelestate-publisher-profile") ? "source" : "account"; } catch { return "account"; }
+    try { return localStorage.getItem("reelestate-publisher-profile") || (profile?.account_type && profile.account_type !== "buyer") ? "source" : "account"; } catch { return profile?.account_type && profile.account_type !== "buyer" ? "source" : "account"; }
   });
   const [accountType, setAccountType] = useState(profile?.account_type && profile.account_type !== "buyer" ? profile.account_type : "owner");
   const [fullName, setFullName] = useState([profile?.first_name, profile?.last_name].filter(Boolean).join(" "));
@@ -1181,7 +1200,7 @@ function PublisherJourney({ onDirect, onInstagram, contactPhone, profile }: { on
         <h2 className="publisher-role-heading">Choose your publishing role</h2>
         <div className="publisher-role-grid">
           {[{ id: "owner", title: "Property Owner", copy: "List your own properties." }, { id: "broker", title: "Broker / Agent", copy: "Manage property listings." }, { id: "builder", title: "Builder / Developer", copy: "Promote projects and properties." }].map((role) => (
-            <button type="button" key={role.id} className={accountType === role.id ? "selected" : ""} onClick={() => setAccountType(role.id)}>
+            <button type="button" key={role.id} className={accountType === role.id ? "selected" : ""} onClick={() => setAccountType(role.id as "owner" | "broker" | "builder")}>
               <Building2 /><span><strong>{role.title}</strong><small>{role.copy}</small></span><Check />
             </button>
           ))}
@@ -1221,6 +1240,7 @@ function InstagramIcon() {
 
 function PostForm({
   user,
+  accountType,
   onDone,
   initial,
   instagramReel,
@@ -1229,6 +1249,7 @@ function PostForm({
   onClearInstagramImport,
 }: {
   user: Session["user"];
+  accountType?: Profile["account_type"];
   onDone: () => void;
   initial?: Listing;
   instagramReel?: ImportedInstagramReel;
@@ -1622,11 +1643,11 @@ function PostForm({
               Posted by
               <select
                 name="posted_by"
-                defaultValue={initial?.posted_by || "owner"}
+                defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
                 required
               >
                 <option value="owner">Property owner</option>
-                <option value="agent">Real-estate agent</option>
+                <option value="broker">Broker</option>
                 <option value="builder">Builder / developer</option>
               </select>
             </label>
@@ -2091,11 +2112,17 @@ function InstagramReelPicker({
   contactPhone,
   onSaved,
   connected,
+  accountType,
+  profile,
+  ownerId,
 }: {
   onClose: () => void;
   contactPhone: string;
   onSaved: () => void;
   connected: boolean;
+  accountType?: Profile["account_type"];
+  profile?: Profile | null;
+  ownerId: string;
 }) {
   const [reels, setReels] = useState<ImportedInstagramReel[]>([]);
   const [alreadySavedCount, setAlreadySavedCount] = useState(0);
@@ -2111,6 +2138,8 @@ function InstagramReelPicker({
   const [saveProgress, setSaveProgress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [postedBy, setPostedBy] = useState<"owner" | "broker" | "builder">(accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner");
+  const profileInstagramId = profile?.instagram_id || "";
 
   const fetchReels = useCallback(async () => {
     const token = localStorage.getItem(INSTAGRAM_TOKEN_KEY);
@@ -2135,14 +2164,31 @@ function InstagramReelPicker({
         throw error;
       };
 
-      const [response, savedMediaIds] = await Promise.all([
+      const [response, savedMediaIds, storedDraftsResponse] = await Promise.all([
         fetch("/api/instagram/reels", {
           headers: { Authorization: `Bearer ${token}` },
         }),
         loadSavedMediaIds(),
+        supabase.from("instagram_reel_drafts").select("instagram_media_id,permalink,username,caption,timestamp,details").eq("owner_id", ownerId),
       ]);
+      if (storedDraftsResponse.error) throw storedDraftsResponse.error;
       if (!response.ok) throw new Error("Unable to fetch your reels.");
       const json = (await response.json()) as { data?: ImportedInstagramReel[] };
+      const fetchedUsername = json.data?.find((item) => item.username)?.username?.replace(/^@/, "");
+      if (fetchedUsername) {
+        if (profileInstagramId && profileInstagramId.toLowerCase() !== fetchedUsername.toLowerCase()) {
+          throw new Error(`This account is linked to @${profileInstagramId}. Disconnect that Instagram account before connecting another one.`);
+        }
+        const { error: claimError } = await supabase.rpc("claim_my_instagram_id", { p_instagram_id: fetchedUsername });
+        if (claimError) {
+          if (claimError.message.includes("INSTAGRAM_ACCOUNT_ALREADY_CONNECTED")) {
+            throw new Error("This Reelestate account is already linked to a different Instagram ID. Update your Instagram ID in Profile before connecting another account.");
+          }
+          if (claimError.code === "23505") throw new Error("This Instagram ID is already linked to another Reelestate account.");
+          throw new Error("Your Instagram ID could not be saved to your profile. Please retry.");
+        }
+        onSaved();
+      }
       const fetched = (json.data || []).map((item) => {
         const mediaUrl = item.media_url || item.thumbnail_url || "";
         return {
@@ -2157,16 +2203,32 @@ function InstagramReelPicker({
           timestamp: item.timestamp,
         };
       });
-      const next = fetched.filter((reel) => !reel.listingId);
-      setAlreadySavedCount(fetched.length - next.length);
+      const fetchedIds = new Set(fetched.map((reel) => reel.id));
+      const databaseDrafts = (storedDraftsResponse.data || []).map((draft) => ({
+        id: draft.instagram_media_id,
+        caption: draft.caption,
+        media_type: "VIDEO" as const,
+        media_url: "",
+        permalink: draft.permalink,
+        username: draft.username || undefined,
+        timestamp: draft.timestamp || undefined,
+      }));
+      const next = [...fetched.filter((reel) => !reel.listingId), ...databaseDrafts.filter((draft) => !fetchedIds.has(draft.id))];
+      setAlreadySavedCount(fetched.filter((reel) => reel.listingId).length);
       let savedDetails: Record<string, ImportedReelDetails> = {};
+      for (const draft of storedDraftsResponse.data || []) {
+        if (draft.details && typeof draft.details === "object") savedDetails[draft.instagram_media_id] = draft.details as ImportedReelDetails;
+      }
       try {
-        savedDetails = JSON.parse(
+        const localDrafts = JSON.parse(
           localStorage.getItem(instagramReelDraftStorageKey()) || "{}",
         ) as Record<string, ImportedReelDetails>;
+        savedDetails = { ...localDrafts, ...savedDetails };
       } catch {
         localStorage.removeItem(instagramReelDraftStorageKey());
       }
+      const savedPostingRole = (storedDraftsResponse.data || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
+      if (savedPostingRole?.postedBy) setPostedBy(savedPostingRole.postedBy as typeof postedBy);
       setReels(next);
       setSelectedReelIds([]);
       setExpandedReelIds([]);
@@ -2197,7 +2259,7 @@ function InstagramReelPicker({
     } finally {
       setBusy(false);
     }
-  }, [contactPhone]);
+  }, [contactPhone, profileInstagramId, ownerId]);
 
   useEffect(() => {
     if (connected && localStorage.getItem(INSTAGRAM_TOKEN_KEY)) {
@@ -2303,15 +2365,17 @@ function InstagramReelPicker({
       setError("Select at least one reel before saving.");
       return;
     }
-    const invalid = Object.fromEntries(selectedReels
-      .map((reel) => [reel.id, validateReel(reel.listingDetails)] as const)
-      .filter(([, errors]) => errors.length));
-    if (Object.keys(invalid).length) {
-      setReelFieldErrors(invalid);
-      setExpandedReelIds((current) => [...new Set([...current, ...Object.keys(invalid)])]);
-      setError("Complete the highlighted property details before saving this listing.");
-      window.setTimeout(() => document.getElementById(`instagram-reel-${Object.keys(invalid)[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
-      return;
+    if (targetStatus === "pending_review") {
+      const invalid = Object.fromEntries(selectedReels
+        .map((reel) => [reel.id, validateReel(reel.listingDetails)] as const)
+        .filter(([, errors]) => errors.length));
+      if (Object.keys(invalid).length) {
+        setReelFieldErrors(invalid);
+        setExpandedReelIds((current) => [...new Set([...current, ...Object.keys(invalid)])]);
+        setError("Complete the highlighted property details before submitting these listings for review.");
+        window.setTimeout(() => document.getElementById(`instagram-reel-${Object.keys(invalid)[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+        return;
+      }
     }
     setError("");
     setReelFieldErrors({});
@@ -2329,6 +2393,23 @@ function InstagramReelPicker({
       setSaveProgress(`${targetStatus === "draft" ? "Saving draft" : "Submitting listing"} ${index + 1} of ${selectedReels.length}…`);
       try {
         const details = reel.listingDetails!;
+        if (targetStatus === "draft") {
+          const { error: draftError } = await supabase.from("instagram_reel_drafts").upsert({
+            owner_id: ownerId,
+            instagram_media_id: reel.id,
+            permalink: reel.permalink || `https://www.instagram.com/reel/${reel.id}/`,
+            username: reel.username || null,
+            caption: reel.caption || "",
+            timestamp: reel.timestamp || null,
+            details: { ...details, postedBy },
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "instagram_media_id" });
+          if (draftError) throw new Error(["42501", "23505"].includes(draftError.code || "") ? "This Reel is already saved to another Reelestate account." : "This Reel could not be saved as a draft. Please retry.");
+          savedCount += 1;
+          setReels((current) => current.filter((item) => item.id !== reel.id));
+          setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
+          continue;
+        }
         const { error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
           body: {
             id: reel.listingId || crypto.randomUUID(),
@@ -2362,7 +2443,7 @@ function InstagramReelPicker({
             parking_spaces: 0,
             facing: null,
             project_name: null,
-            posted_by: "owner",
+            posted_by: postedBy,
             amenities: [],
             instagram_source_url: reel.permalink,
             instagram_media_id: reel.id,
@@ -2370,6 +2451,8 @@ function InstagramReelPicker({
           },
         });
         if (saveError) throw new Error(await submissionError(saveError, "This reel could not be saved. Please retry."));
+
+        await supabase.from("instagram_reel_drafts").delete().eq("owner_id", ownerId).eq("instagram_media_id", reel.id);
 
         savedCount += 1;
         setReels((current) => current.filter((item) => item.id !== reel.id));
@@ -2389,7 +2472,7 @@ function InstagramReelPicker({
     }
 
     if (savedCount > 0) {
-      setAlreadySavedCount((current) => current + savedCount);
+      if (targetStatus === "pending_review") setAlreadySavedCount((current) => current + savedCount);
       setNotice(targetStatus === "draft"
         ? `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} saved to My Listings as ${savedCount === 1 ? "a draft" : "drafts"}. Submit ${savedCount === 1 ? "it" : "them"} for review whenever you are ready.`
         : `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} submitted. ${savedCount === 1 ? "It is" : "They are"} now in review and will go live after approval.`);
@@ -2463,6 +2546,11 @@ function InstagramReelPicker({
             {busy ? "Loading reels…" : "Fetch reels"}
           </button>
         )}
+        {connected && <label>Posting as
+          <select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}>
+            <option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option>
+          </select>
+        </label>}
         {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
         {notice && <div className="form-success" role="status"><Check size={16} />{notice}</div>}
         {saveProgress && <p className="instagram-save-progress" role="status"><Loader2 className="spin" size={16} />{saveProgress}</p>}
@@ -2619,8 +2707,8 @@ function ListingDetailsModal({
             <label>Contact phone<input name="contact_phone" type="tel" defaultValue={listing.contact_phone} required minLength={8} maxLength={20} /></label>
             <label>Contact preference<select name="contact_preference" defaultValue={listing.contact_preference}><option value="both">Call or WhatsApp</option><option value="call">Call only</option><option value="whatsapp">WhatsApp only</option></select></label>
           </div>
-          <label>Posted by<select name="posted_by" defaultValue={listing.posted_by || "owner"}><option value="owner">Property owner</option><option value="agent">Real-estate agent</option><option value="builder">Builder / developer</option></select></label>
-          {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+          <label>Posted by<select name="posted_by" defaultValue={listing.posted_by || "owner"}><option value="owner">Property owner</option><option value="broker">Broker</option><option value="builder">Builder / developer</option></select></label>
+        {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
           <button className="primary full" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Saving…" : "Save details"}</button>
         </form>
       </div>
@@ -2632,6 +2720,8 @@ function Dashboard({
   items,
   enquiries,
   contactPhone,
+  profile,
+  ownerId,
   onPost,
   onEdit,
   onRefresh,
@@ -2639,6 +2729,8 @@ function Dashboard({
   items: Listing[];
   enquiries: PropertyEnquiry[];
   contactPhone: string;
+  profile: Profile | null;
+  ownerId: string;
   onPost: () => void;
   onEdit: (listing: Listing) => void;
   onRefresh: () => void;
@@ -2656,6 +2748,7 @@ function Dashboard({
   const [playbackListing, setPlaybackListing] = useState<Listing | null>(null);
   const [playbackBusyId, setPlaybackBusyId] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState("");
+  const [shareCopied, setShareCopied] = useState(false);
   const [instagramAccount, setInstagramAccount] = useState<{
     username: string;
     profilePictureUrl?: string;
@@ -2807,6 +2900,16 @@ function Dashboard({
           <p>Manage your listings, imported reels and buyer enquiries in one place.</p>
         </div>
         <div className="dashboard-actions">
+          {profile?.public_handle && ["owner", "broker", "builder"].includes(profile.account_type || "") && <button className="secondary" onClick={async () => {
+            const url = `${window.location.origin}/broker/${profile.public_handle}`;
+            try {
+              await navigator.clipboard.writeText(url);
+              setShareCopied(true);
+              window.setTimeout(() => setShareCopied(false), 2200);
+            } catch {
+              window.prompt("Copy your public listing link", url);
+            }
+          }}><Share2 /> {shareCopied ? "Link copied" : "Share my listings"}</button>}
           {instagramConnected && instagramAccount && (
             <div
               style={{
@@ -2882,6 +2985,9 @@ function Dashboard({
           connected={instagramConnected}
           contactPhone={contactPhone}
           onSaved={onRefresh}
+          accountType={profile?.account_type}
+          profile={profile}
+          ownerId={ownerId}
         />
       )}
       {availabilityError && <p className="form-error" role="alert"><CircleAlert size={16} />{availabilityError}</p>}
@@ -3500,6 +3606,7 @@ export default function Portal() {
           <PostForm
           key={editing?.id || instagramImportQueue[0]?.id || "new"}
           user={session.user}
+          accountType={profile?.account_type}
           initial={editing || undefined}
           instagramReel={instagramImportQueue[0]}
           instagramQueuePosition={instagramQueueTotal - instagramImportQueue.length + 1}
@@ -3537,11 +3644,15 @@ export default function Portal() {
             connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
             contactPhone={profile?.phone_e164 || session.user.phone || ""}
             onSaved={() => void load()}
+            accountType={profile?.account_type}
+            profile={profile}
+            ownerId={profile?.id || session.user.id}
           />
         ) : publisherSource === "direct" ? (
           <PostForm
             key="direct-new"
             user={session.user}
+            accountType={profile?.account_type}
             instagramQueuePosition={1}
             instagramQueueTotal={1}
             onDone={() => {
@@ -3563,6 +3674,8 @@ export default function Portal() {
           items={mine}
           enquiries={enquiries}
           contactPhone={profile?.phone_e164 || session.user.phone || ""}
+          profile={profile}
+          ownerId={session.user.id}
           onPost={() => {
             setEditing(null);
             setInstagramImportQueue([]);

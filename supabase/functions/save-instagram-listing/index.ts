@@ -134,7 +134,7 @@ Deno.serve(async (request) => {
     if (!["sale", "rent"].includes(purpose)) fieldErrors.purpose = "Choose sale or rent.";
     if (!["Apartment", "Villa", "Independent house", "Plot", "Commercial"].includes(propertyType)) fieldErrors.property_type = "Choose a property type.";
     if (!Number.isSafeInteger(priceMinor) || priceMinor <= 0) fieldErrors.price_minor = "Enter a valid price.";
-    if (!["owner", "agent", "builder"].includes(postedBy)) fieldErrors.posted_by = "Choose who is posting the property.";
+    if (!["owner", "broker", "builder"].includes(postedBy)) fieldErrors.posted_by = "Choose who is posting the property.";
     if (!["call", "whatsapp", "both"].includes(contactPreference)) fieldErrors.contact_preference = "Choose a contact preference.";
     if (Object.keys(fieldErrors).length) {
       return json({ error: "invalid_listing_details", field_errors: fieldErrors }, 400, origin);
