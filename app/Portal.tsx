@@ -85,6 +85,8 @@ type ImportedInstagramReel = {
   permalink?: string;
   username?: string;
   timestamp?: string;
+  isDraft?: boolean;
+  listingStatus?: Listing["status"];
   listingDetails?: ImportedReelDetails;
 };
 
@@ -2172,13 +2174,69 @@ function InstagramReelPicker({
   const [expandedReelIds, setExpandedReelIds] = useState<string[]>([]);
   const [reelFieldErrors, setReelFieldErrors] = useState<Record<string, string[]>>({});
   const selectAllRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(connected);
+  const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveProgress, setSaveProgress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [postedBy, setPostedBy] = useState<"owner" | "broker" | "builder">(accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner");
   const profileInstagramId = profile?.instagram_id || "";
+
+  const loadStoredReels = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const [{ data: storedDrafts, error: draftsError }, { data: ownListings, error: listingsError }] = await Promise.all([
+        supabase.from("instagram_reel_drafts").select("instagram_media_id,permalink,username,caption,timestamp,details").eq("owner_id", ownerId),
+        supabase.rpc("get_my_listings"),
+      ]);
+      if (draftsError) throw draftsError;
+      if (listingsError) throw listingsError;
+      const savedListings = ((ownListings || []) as Listing[]).filter((item) => item.instagram_media_id);
+      const savedIds = new Set(savedListings.map((item) => item.instagram_media_id!));
+      const drafts = (storedDrafts || []).filter((draft) => !savedIds.has(draft.instagram_media_id)).map((draft) => ({
+        id: draft.instagram_media_id,
+        caption: draft.caption || "Instagram property reel",
+        media_type: "VIDEO" as const,
+        media_url: "",
+        permalink: draft.permalink,
+        username: draft.username || undefined,
+        timestamp: draft.timestamp || undefined,
+        isDraft: true,
+      }));
+      const submitted = savedListings.map((item) => ({
+        id: item.instagram_media_id!,
+        listingId: item.id,
+        caption: item.title || "Instagram property reel",
+        media_type: "VIDEO" as const,
+        media_url: "",
+        permalink: item.instagram_source_url || `https://www.instagram.com/reel/${item.instagram_media_id}/`,
+        timestamp: item.created_at,
+        listingStatus: item.status,
+      }));
+      let localDetails: Record<string, ImportedReelDetails> = {};
+      try {
+        localDetails = JSON.parse(localStorage.getItem(instagramReelDraftStorageKey()) || "{}") as Record<string, ImportedReelDetails>;
+      } catch { /* Database draft details remain available if local storage is malformed. */ }
+      const databaseDetails = Object.fromEntries((storedDrafts || []).map((draft) => [draft.instagram_media_id, draft.details && typeof draft.details === "object" ? draft.details as ImportedReelDetails : {}]));
+      const detailsByReel = Object.fromEntries(drafts.map((reel) => {
+        const caption = reel.caption.replace(/\s+/g, " ").trim();
+        const defaults: ImportedReelDetails = { title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel", purpose: "sale", price: "", city: "Raipur", locality: CITY_LOCALITIES.Raipur[0], propertyType: "Apartment", description: `${caption} Property walkthrough imported from Instagram.`.slice(0, 2000), contactPhone };
+        return [reel.id, { ...defaults, ...databaseDetails[reel.id], ...localDetails[reel.id] }];
+      }));
+      const storedRole = (storedDrafts || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
+      if (storedRole?.postedBy) setPostedBy(storedRole.postedBy as typeof postedBy);
+      setReels([...drafts, ...submitted]);
+      setReelDetails(detailsByReel);
+      setAlreadySavedCount(submitted.length);
+      setSelectedReelIds([]);
+      setExpandedReelIds([]);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Saved Instagram listings could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }, [contactPhone, ownerId]);
 
   const fetchReels = useCallback(async () => {
     const token = localStorage.getItem(INSTAGRAM_TOKEN_KEY);
@@ -2242,18 +2300,18 @@ function InstagramReelPicker({
           timestamp: item.timestamp,
         };
       });
-      const fetchedIds = new Set(fetched.map((reel) => reel.id));
       const databaseDrafts = (storedDraftsResponse.data || []).map((draft) => ({
         id: draft.instagram_media_id,
-        caption: draft.caption,
+        caption: draft.caption || "Instagram property reel",
         media_type: "VIDEO" as const,
         media_url: "",
         permalink: draft.permalink,
         username: draft.username || undefined,
         timestamp: draft.timestamp || undefined,
+        isDraft: true,
       }));
-      const next = [...fetched.filter((reel) => !reel.listingId), ...databaseDrafts.filter((draft) => !fetchedIds.has(draft.id))];
-      setAlreadySavedCount(fetched.filter((reel) => reel.listingId).length);
+      const draftIds = new Set(databaseDrafts.map((draft) => draft.id));
+      const next = [...fetched.filter((reel) => !reel.listingId && !draftIds.has(reel.id)), ...databaseDrafts];
       let savedDetails: Record<string, ImportedReelDetails> = {};
       for (const draft of storedDraftsResponse.data || []) {
         if (draft.details && typeof draft.details === "object") savedDetails[draft.instagram_media_id] = draft.details as ImportedReelDetails;
@@ -2268,9 +2326,12 @@ function InstagramReelPicker({
       }
       const savedPostingRole = (storedDraftsResponse.data || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
       if (savedPostingRole?.postedBy) setPostedBy(savedPostingRole.postedBy as typeof postedBy);
-      setReels(next);
-      setSelectedReelIds([]);
-      setExpandedReelIds([]);
+      setReels((current) => {
+        const submitted = current.filter((reel) => Boolean(reel.listingId));
+        return Array.from(new Map([...next, ...submitted].map((reel) => [reel.id, reel])).values());
+      });
+      setSelectedReelIds((current) => current.filter((id) => next.some((reel) => reel.id === id)));
+      setExpandedReelIds((current) => current.filter((id) => next.some((reel) => reel.id === id)));
       const detailsByReel = Object.fromEntries(next.map((reel) => {
         const caption = reel.caption.replace(/\s+/g, " ").trim();
         const defaults: ImportedReelDetails = {
@@ -2301,17 +2362,12 @@ function InstagramReelPicker({
   }, [contactPhone, profileInstagramId, ownerId]);
 
   useEffect(() => {
-    if (connected && localStorage.getItem(INSTAGRAM_TOKEN_KEY)) {
-      void Promise.resolve().then(fetchReels);
-    }
-  }, [connected, fetchReels]);
+    void loadStoredReels();
+  }, [loadStoredReels]);
 
   function connect() {
     setBusy(true);
     setError("");
-    setReels([]);
-    setAlreadySavedCount(0);
-    setSelectedReelIds([]);
     setReelSearch("");
     if (localStorage.getItem(INSTAGRAM_TOKEN_KEY)) {
       void fetchReels();
@@ -2327,7 +2383,11 @@ function InstagramReelPicker({
   const selectedReels = reels
     .filter((reel) => selectedReelIds.includes(reel.id))
     .map((reel) => ({ ...reel, listingDetails: reelDetails[reel.id] }));
-  const newReels = useMemo(() => reels.filter((reel) => !reel.listingId), [reels]);
+  const savedDrafts = useMemo(() => reels.filter((reel) => reel.isDraft), [reels]);
+  const submittedReels = useMemo(() => reels.filter((reel) => Boolean(reel.listingId)), [reels]);
+  const newReels = useMemo(() => reels.filter((reel) => !reel.listingId && !reel.isDraft), [reels]);
+  const visibleDrafts = useMemo(() => savedDrafts.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [savedDrafts, reelSearch]);
+  const visibleSubmitted = useMemo(() => submittedReels.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [submittedReels, reelSearch]);
   const visibleReels = useMemo(() => {
     const query = reelSearch.trim().toLowerCase();
     return newReels
@@ -2339,8 +2399,9 @@ function InstagramReelPicker({
         return reelSort === "newest" ? secondTime - firstTime : firstTime - secondTime;
       });
   }, [newReels, reelSearch, reelSort]);
-  const selectedVisibleCount = visibleReels.filter((reel) => selectedReelIds.includes(reel.id)).length;
-  const allVisibleSelected = visibleReels.length > 0 && selectedVisibleCount === visibleReels.length;
+  const visibleSelectableReels = [...visibleDrafts, ...visibleReels];
+  const selectedVisibleCount = visibleSelectableReels.filter((reel) => selectedReelIds.includes(reel.id)).length;
+  const allVisibleSelected = visibleSelectableReels.length > 0 && selectedVisibleCount === visibleSelectableReels.length;
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -2358,7 +2419,7 @@ function InstagramReelPicker({
   }
 
   function setVisibleReelsSelected(selected: boolean) {
-    const visibleIds = new Set(visibleReels.map((reel) => reel.id));
+    const visibleIds = new Set(visibleSelectableReels.map((reel) => reel.id));
     setSelectedReelIds((current) => selected
       ? [...new Set([...current, ...visibleIds])]
       : current.filter((id) => !visibleIds.has(id)));
@@ -2422,7 +2483,7 @@ function InstagramReelPicker({
     setSaving(true);
     let savedCount = 0;
     const instagramToken = localStorage.getItem(INSTAGRAM_TOKEN_KEY);
-    if (!instagramToken) {
+    if (targetStatus === "pending_review" && !instagramToken) {
       setError("Your Instagram connection expired. Reconnect and fetch your reels again.");
       setSaving(false);
       return;
@@ -2525,16 +2586,21 @@ function InstagramReelPicker({
     const details = reelDetails[reel.id];
     const fieldErrors = reelFieldErrors[reel.id] || [];
     const publishedAt = reel.timestamp ? new Date(reel.timestamp) : null;
-    const publishedLabel = publishedAt && !Number.isNaN(publishedAt.getTime())
-      ? `Posted ${new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(publishedAt)}`
-      : "New reel";
-    return <article className={`instagram-reel-card${fieldErrors.length ? " invalid" : ""}`} id={`instagram-reel-${reel.id}`} key={reel.id}>
+    const publishedLabel = reel.isDraft
+      ? "Saved draft"
+      : reel.listingId
+        ? `My Listings · ${(reel.listingStatus || "submitted").replaceAll("_", " ")}`
+        : publishedAt && !Number.isNaN(publishedAt.getTime())
+          ? `Posted ${new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(publishedAt)}`
+          : "New reel";
+    return <article className={`instagram-reel-card${fieldErrors.length ? " invalid" : ""}${reel.isDraft ? " is-draft" : reel.listingId ? " is-submitted" : ""}`} id={`instagram-reel-${reel.id}`} key={reel.id}>
       <label className="instagram-reel-select">
-        <input type="checkbox" checked={selectedReelIds.includes(reel.id)} onChange={(event) => setReelSelected(reel.id, event.target.checked)} aria-label={`Select reel: ${reel.caption || "Instagram reel"}`} />
+        <input type="checkbox" checked={selectedReelIds.includes(reel.id)} disabled={Boolean(reel.listingId)} onChange={(event) => setReelSelected(reel.id, event.target.checked)} aria-label={`Select reel: ${reel.caption || "Instagram reel"}`} />
       </label>
       {reel.media_url ? <video className="instagram-reel-player" controls playsInline preload="none" poster={reel.thumbnail_url} aria-label={`Play reel: ${reel.caption || "Instagram reel"}`}><source src={reel.media_url} /></video> : <div className="instagram-reel-player instagram-reel-placeholder"><Video size={22} /></div>}
       <p className="instagram-reel-caption">{reel.caption || "Instagram reel"}</p>
-      <small className="instagram-reel-source new">{publishedLabel}</small>
+      {reel.permalink && !reel.media_url && <a className="instagram-reel-open" href={reel.permalink} target="_blank" rel="noreferrer">Watch original on Instagram</a>}
+      <small className={`instagram-reel-source ${reel.isDraft ? "draft" : reel.listingId ? "listed" : "new"}`}>{publishedLabel}</small>
       {fieldErrors.length > 0 && <ul className="instagram-reel-errors" role="alert">{fieldErrors.map((fieldError) => <li key={fieldError}>{fieldError}</li>)}</ul>}
       {details && <>
         <button type="button" className="instagram-details-toggle" aria-expanded={expandedReelIds.includes(reel.id)} onClick={() => toggleDetails(reel.id)}>
@@ -2564,19 +2630,19 @@ function InstagramReelPicker({
       <div className="instagram-inline-heading">
         <div>
           <span className="eyebrow">Instagram</span>
-        <h2 id="instagram-title">{connected ? "Your reels" : "Connect your reels"}</h2>
+        <h2 id="instagram-title">{connected ? "Your Instagram listings" : "Your saved Instagram listings"}</h2>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close reel list"><X /></button>
       </div>
         <p className="modal-intro">
           {connected
-            ? "Choose a reel, confirm the property details, then save it as a draft or submit it for review. Caption text is prefilled where available; check every detail before saving."
-            : "Connect Instagram to import your reels as structured property listings."}
+            ? "Drafts and submitted reels load from your saved listings. Fetch Instagram only when you want to import new reels."
+            : "Your saved drafts and submitted reels load here directly. Connect Instagram only when you want to import new reels."}
         </p>
         {!connected && (
           <button className="primary full" disabled={busy} onClick={() => void connect()}>
             {busy ? <Loader2 className="spin" /> : <Video />}
-            {busy ? "Loading reels…" : "Connect Instagram"}
+            {busy ? "Loading saved reels…" : "Connect Instagram"}
           </button>
         )}
         {connected && (
@@ -2585,7 +2651,7 @@ function InstagramReelPicker({
             {busy ? "Loading reels…" : "Fetch reels"}
           </button>
         )}
-        {connected && <label>Posting as
+        {(connected || reels.length > 0) && <label>Posting as
           <select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}>
             <option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option>
           </select>
@@ -2593,12 +2659,7 @@ function InstagramReelPicker({
         {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
         {notice && <div className="form-success" role="status"><Check size={16} />{notice}</div>}
         {saveProgress && <p className="instagram-save-progress" role="status"><Loader2 className="spin" size={16} />{saveProgress}</p>}
-        {!busy && !error && connected && reels.length === 0 && alreadySavedCount > 0 && (
-          <p className="instagram-empty">{alreadySavedCount === 1 ? "This reel is already imported into My Listings. Check its status there." : `All ${alreadySavedCount} fetched reels are already imported into My Listings. Check their status there.`}</p>
-        )}
-        {!busy && !error && connected && reels.length === 0 && alreadySavedCount === 0 && (
-          <p className="instagram-empty">No new Instagram reels were found for this account.</p>
-        )}
+        {!busy && !error && reels.length === 0 && <p className="instagram-empty">{connected ? "No saved reels yet. Fetch reels to import new Instagram content." : "No saved drafts or submitted Instagram reels yet."}</p>}
         {reels.length > 0 && (
           <>
             <ol className={marketStyles.importSteps}>
@@ -2608,7 +2669,8 @@ function InstagramReelPicker({
             </ol>
             <div className="instagram-reel-summary" aria-live="polite">
               <span><strong>{newReels.length}</strong> new reels</span>
-              <span><strong>{alreadySavedCount}</strong> already listed</span>
+              <span><strong>{savedDrafts.length}</strong> drafts</span>
+              <span><strong>{alreadySavedCount}</strong> submitted/listed</span>
             </div>
             <div className="instagram-reel-tools">
               <label className="instagram-reel-search">
@@ -2624,17 +2686,14 @@ function InstagramReelPicker({
             </div>
             <div className="instagram-reel-selection">
               <label className="instagram-select-all">
-                <input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)} />
-                Select visible ({visibleReels.length})
+                <input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)} />
+                Select visible ({visibleSelectableReels.length})
               </label>
               <span>{selectedReels.length} selected</span>
             </div>
-            <section className="instagram-reel-section">
-              <h3>New reels <span>{visibleReels.length} of {newReels.length}</span></h3>
-              {visibleReels.length > 0
-                ? <div className="instagram-reel-grid">{visibleReels.map(renderReel)}</div>
-                : <p className="instagram-no-results">No reels match “{reelSearch.trim()}”. Try another caption.</p>}
-            </section>
+            {savedDrafts.length > 0 && <section className="instagram-reel-section"><h3>Saved drafts <span>{visibleDrafts.length} of {savedDrafts.length}</span></h3>{visibleDrafts.length ? <div className="instagram-reel-grid">{visibleDrafts.map(renderReel)}</div> : <p className="instagram-no-results">No saved drafts match “{reelSearch.trim()}”.</p>}</section>}
+            {newReels.length > 0 && <section className="instagram-reel-section"><h3>New reels <span>{visibleReels.length} of {newReels.length}</span></h3>{visibleReels.length ? <div className="instagram-reel-grid">{visibleReels.map(renderReel)}</div> : <p className="instagram-no-results">No new reels match “{reelSearch.trim()}”.</p>}</section>}
+            {submittedReels.length > 0 && <section className="instagram-reel-section"><h3>Submitted or listed <span>{visibleSubmitted.length} of {submittedReels.length}</span></h3>{visibleSubmitted.length ? <div className="instagram-reel-grid">{visibleSubmitted.map(renderReel)}</div> : <p className="instagram-no-results">No submitted reels match “{reelSearch.trim()}”.</p>}</section>}
             <div className="instagram-save-bar">
               <span aria-live="polite">{selectedReels.length} selected</span>
               <div className={marketStyles.submitCopy}><b>{selectedReels.length ? `${selectedReels.length} reel${selectedReels.length === 1 ? "" : "s"} selected` : "Select a reel to get started"}</b><small>Save a complete listing to My Listings as a database draft, or submit it for review now.</small></div>
