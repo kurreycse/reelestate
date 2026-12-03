@@ -750,7 +750,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
-  const [purpose, setPurpose] = useState("all");
+  const [purpose, setPurpose] = useState("sale");
   const [type, setType] = useState("all");
   const [city, setCity] = useState("all");
   const [locality, setLocality] = useState("all");
@@ -776,6 +776,16 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
           ).sort((a, b) => a.localeCompare(b)),
     [databaseLocalities, city],
   );
+  const availableLocalities = useMemo(() => {
+    const listingLocalities = items
+      .filter((item) => city === "all" || item.city === city)
+      .map((item) => item.locality)
+      .filter(Boolean);
+    return Array.from(new Set([
+      ...(city === "all" ? [] : localities),
+      ...listingLocalities,
+    ])).sort((a, b) => a.localeCompare(b));
+  }, [city, items, localities]);
   const fetchPage = useCallback(
     async (reset: boolean, cursor?: Listing) => {
       if (reset) setLoading(true);
@@ -902,7 +912,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const clear = () => {
     setQuery("");
     setAppliedQuery("");
-    setPurpose("all");
+    setPurpose("sale");
     setType("all");
     setCity("all");
     setLocality("all");
@@ -966,13 +976,17 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
             </div>
           </article>
         </div>
-        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); setAppliedQuery(query.trim()); }}>
-          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
-          <label className="market-search-query"><span>Locality or property</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Where do you want to live?" /></label>
+        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); const selectedLocality = availableLocalities.find((value) => value.toLowerCase() === query.trim().toLowerCase()); if (selectedLocality) { setLocality(selectedLocality); setAppliedQuery(""); } else { setLocality("all"); setAppliedQuery(query.trim()); } }}>
+          <div className="market-purpose-tabs" role="group" aria-label="Looking to buy or rent">
+            <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy a home</button>
+            <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent a home</button>
+          </div>
+          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setQuery(""); setAppliedQuery(""); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label className="market-search-query"><span>Locality or property</span><input list="market-locality-suggestions" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={city === "all" ? "Choose a city or search listings" : `Choose a locality in ${city}`} /><datalist id="market-locality-suggestions">{availableLocalities.map((value) => <option key={value} value={value} />)}{items.filter((item) => city === "all" || item.city === city).map((item) => <option key={`property-${item.id}`} value={item.title} />)}</datalist></label>
           <label className="market-search-select market-budget"><span>Budget</span><select value={budget} onChange={(e) => setBudget(e.target.value)}><option value="all">Any budget</option><option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option><option value="mid">{purpose === "rent" ? "₹25k–₹50k" : "₹1 Cr–₹3 Cr"}</option><option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option></select></label>
           <button className="market-search-submit" type="submit">Find a property <Search /></button>
         </form>
-          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); }}>{value} <ArrowLeft /></button>)}</div>
+          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); setQuery(""); setAppliedQuery(""); }}>{value} <ArrowLeft /></button>)}</div>
       </div>
       <section className="market-properties" aria-labelledby="property-reels">
       <div className="results-head" id="property-reels">
