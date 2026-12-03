@@ -218,14 +218,14 @@ async function submissionError(error: unknown, fallback = "The property could no
       return fallback;
   }
 }
-function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onProfileComplete: (profile: Profile) => void }) {
+function LoginModal({ onClose, onProfileComplete, resumeProfile = false, initialPhone = "" }: { onClose: () => void; onProfileComplete: (profile: Profile) => void; resumeProfile?: boolean; initialPhone?: string }) {
   const [busyAction, setBusyAction] = useState<"none" | "send" | "verify">("none");
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [error, setError] = useState("");
-  const [mobile, setMobile] = useState("");
+  const [mobile, setMobile] = useState(() => initialPhone.replace(/\D/g, "").slice(-10));
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [profileSetup, setProfileSetup] = useState(false);
+  const [profileSetup, setProfileSetup] = useState(resumeProfile);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -275,11 +275,12 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
       if (!data.user) throw new Error("Verified account was not returned");
       const { data: existingProfile, error: profileError } = await supabase
         .from("profiles")
-        .select("id")
+        .select("*")
         .eq("id", data.user.id)
         .maybeSingle();
       if (profileError) throw profileError;
       if (existingProfile) {
+        onProfileComplete(existingProfile as Profile);
         onClose();
       } else {
         setProfileSetup(true);
@@ -3506,7 +3507,7 @@ export default function Portal() {
     return () => document.removeEventListener("visibilitychange", stop);
   }, []);
   function guarded(next: View) {
-    if (!session) {
+    if (!session || !profile) {
       setLogin(true);
       return;
     }
@@ -3525,6 +3526,14 @@ export default function Portal() {
     setAnalyticsItems([]);
     setSession(null);
     await supabase.auth.signOut();
+  }
+  function openProfile() {
+    setMenu(false);
+    if (!session || !profile) {
+      setLogin(true);
+      return;
+    }
+    setShowProfile(true);
   }
   async function editRejected(listing: Listing) {
     const [video, poster] = await Promise.all([
@@ -3591,12 +3600,7 @@ export default function Portal() {
               </button>
               {menu && (
                 <div className="account-menu">
-                  <button
-                    onClick={() => {
-                      setShowProfile(true);
-                      setMenu(false);
-                    }}
-                  >
+                  <button onClick={openProfile}>
                     <UserRound /> My profile
                   </button>
                   <button onClick={() => guarded("dashboard")}>
@@ -3737,9 +3741,9 @@ export default function Portal() {
         <button className={view === "feed" && activeFeedTab === "explore" ? "active" : ""} onClick={() => { setActiveFeedTab("explore"); setView("feed"); window.setTimeout(() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }}><Search /><span>Explore</span></button>
         <button className="mobile-post-action" onClick={() => guarded("post")}><Plus /><span>Post Free</span></button>
         <button className={view === "dashboard" ? "active" : ""} onClick={() => guarded("dashboard")}><Building2 /><span>My Listings</span></button>
-        <button onClick={() => { if (!session) setLogin(true); else if (profile) setShowProfile(true); else guarded("dashboard"); }}><UserRound /><span>Account</span></button>
+        <button onClick={openProfile}><UserRound /><span>Account</span></button>
       </nav>
-      {login && <LoginModal onClose={() => setLogin(false)} onProfileComplete={setProfile} />}
+      {login && <LoginModal onClose={() => setLogin(false)} onProfileComplete={setProfile} resumeProfile={Boolean(session && !profile)} initialPhone={session?.user.phone || ""} />}
       {showProfile && profile && (
         <ProfileModal
           profile={profile}
