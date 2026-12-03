@@ -321,18 +321,22 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
     <div className="login-screen-backdrop" role="presentation">
       <section className="login-screen" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <header className="login-header">
-          <button type="button" onClick={onClose} aria-label="Back to ReelEstate"><ArrowLeft /></button>
-          <button type="button" className="login-brand" onClick={onClose}><span><Play fill="currentColor" /></span><b>ReelEstate</b></button>
-          <button type="button" className="login-account-icon" aria-label="Account"><UserRound /></button>
+          <button type="button" className="login-brand" onClick={onClose}><span><Building2 /></span><b>ReelEstate</b></button>
+          <button type="button" className="login-back" onClick={onClose}><ArrowLeft /> Back to Discover</button>
         </header>
         <main className="login-content">
-          <div className="login-intro">
-            <span className="login-kicker"><Sparkles /> Video-First Real Estate</span>
-            <h1 id="auth-title">{profileSetup ? "Set up your profile" : otpSent ? "Verify your number" : "Welcome to ReelEstate"}</h1>
-            <p>{profileSetup ? "Your number is verified. Add a few details to finish creating your ReelEstate account." : otpSent ? `Enter the 6-digit code sent to ${phone}.` : "Discover verified homes through immersive video tours or showcase your own listings for free."}</p>
-            <span className="login-live"><i /> 4.8k Live Video Tours Today</span>
-          </div>
+          <section className="login-promo">
+            <div className="login-promo-copy"><span><i /> REAL ESTATE, IN MOTION</span><h2>See the property<br />before you visit.</h2><p>Watch real walkthroughs or share a video of your own property.</p></div>
+            <div className="login-showcase"><div className="login-showcase-image"/><span className="login-showcase-pill"><Play fill="currentColor" /> Property walkthrough</span><span className="login-showcase-caption">Illustrative preview</span></div>
+            <div className="login-promo-highlights"><span><Play fill="currentColor" /> Video walkthroughs</span><span><Plus /> Free publishing</span></div>
+          </section>
+          <div className="login-signin-area">
           <div className="login-card">
+            <div className="login-intro">
+              <span className="login-kicker"><Phone /> MOBILE SIGN-IN</span>
+              <h1 id="auth-title">{profileSetup ? "Set up your profile" : otpSent ? "Verify your number" : "Log in to ReelEstate"}</h1>
+              <p>{profileSetup ? "Your number is verified. Add a few details to finish creating your ReelEstate account." : otpSent ? `Enter the 6-digit code sent to ${phone}.` : "Use your mobile number to continue. One login for buyers and creators."}</p>
+            </div>
             {profileSetup ? <form onSubmit={completeProfile}>
               <div className="login-onboarding-fields">
                 <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={80} required /></label>
@@ -350,8 +354,8 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
               <div className="login-field-heading"><label htmlFor="login-mobile">Mobile Number</label><span>One Login for Buyers &amp; Creators</span></div>
               <div className="login-phone-row"><span className="login-country"><span aria-hidden="true">🇮🇳</span> +91 <ChevronDown /></span><input id="login-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" minLength={10} maxLength={10} required /></div>
               <p className="login-delivery"><ShieldCheck /> We&apos;ll send a 6-digit verification code via SMS &amp; WhatsApp.</p>
-              <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || !consentAccepted || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Continue with OTP"}<span aria-hidden="true">→</span></button>
               <div className="login-consent"><input id="login-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} /><label htmlFor="login-consent">By clicking here you accept <Link href="/terms-conditions">Terms &amp; Conditions</Link></label></div>
+              <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || !consentAccepted || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Continue with OTP"}<span aria-hidden="true">→</span></button>
             </form> : <form onSubmit={verifyOtp}>
               <label className="login-otp-label">6-digit verification code<div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
               <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Verifying…" : "Verify & Continue"}<span aria-hidden="true">→</span></button>
@@ -360,11 +364,8 @@ function LoginModal({ onClose, onProfileComplete }: { onClose: () => void; onPro
             {!isSupabaseConfigured && <p role="alert">Sign-in is temporarily unavailable.</p>}
             {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
           </div>
-          {!otpSent && !profileSetup && <>
-            <div className="login-benefits"><div><span><Zap /></span><b>Instant Access</b></div><div><span><LockKeyhole /></span><b>100% Secure</b></div><div><span><CalendarPlus /></span><b>Free Publishing</b></div></div>
-            <button type="button" className="login-trending" onClick={onClose}><span className="login-trend-thumb"><Play fill="currentColor" /></span><span><b>TRENDING REEL</b><strong>Sky Villa duplex in Worli · 4 BHK</strong><small>Verified Broker Direct · 1.2k views</small></span><ChevronDown /></button>
-          </>}
-          <button type="button" className="login-guest" onClick={onClose}>Looking to browse first? <b>Explore as Guest <span aria-hidden="true">↗</span></b></button>
+          <button type="button" className="login-guest" onClick={onClose}>Just looking? <b>Explore as guest <span aria-hidden="true">↗</span></b></button>
+          </div>
         </main>
       </section>
     </div>
@@ -748,12 +749,11 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
   const [purpose, setPurpose] = useState("sale");
   const [type, setType] = useState("all");
   const [city, setCity] = useState("all");
   const [locality, setLocality] = useState("all");
+  const [selectedSearchOptions, setSelectedSearchOptions] = useState<string[]>([]);
   const [budget, setBudget] = useState("all");
   const [bedrooms, setBedrooms] = useState("all");
   const [area, setArea] = useState("all");
@@ -761,9 +761,10 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [postedBy, setPostedBy] = useState("all");
   const [layout, setLayout] = useState<"grid" | "feed">("grid");
   const [showAllFilters, setShowAllFilters] = useState(false);
-  const [databaseLocalities, setDatabaseLocalities] = useState<string[]>([]);
+  const [databaseLocalitiesByCity, setDatabaseLocalitiesByCity] = useState<Record<string, string[]>>({});
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
   const cities = Object.keys(CITY_LOCALITIES) as SupportedCity[];
+  const databaseLocalities = city === "all" ? [] : databaseLocalitiesByCity[city] || [];
   const localities = useMemo(
     () =>
       city === "all"
@@ -786,6 +787,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       ...listingLocalities,
     ])).sort((a, b) => a.localeCompare(b));
   }, [city, items, localities]);
+  const searchPropertyTypes = ["Apartment", "Villa", "Independent house", "Plot", "Commercial"];
   const fetchPage = useCallback(
     async (reset: boolean, cursor?: Listing) => {
       if (reset) setLoading(true);
@@ -814,29 +816,43 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
             : null;
       const minArea = area === "mid" ? 1000 : area === "large" ? 2001 : null;
       const maxArea = area === "small" ? 999 : area === "mid" ? 2000 : null;
-      const { data, error } = await supabase.rpc("get_public_feed", {
-        p_query: appliedQuery || null,
-        p_purpose: purpose === "all" ? null : purpose,
-        p_property_type: type === "all" ? null : type,
-        p_city: city === "all" ? null : city,
-        p_locality: locality === "all" ? null : locality,
-        p_min_price: minPrice,
-        p_max_price: maxPrice,
-        p_bedrooms: bedrooms === "all" ? null : Number(bedrooms),
-        p_min_area: minArea,
-        p_max_area: maxArea,
-        p_furnishing: furnishing === "all" ? null : furnishing,
-        p_possession: null,
-        p_posted_by: postedBy === "all" ? null : postedBy,
-        p_cursor_published_at: cursor?.published_at || null,
-        p_cursor_id: cursor?.id || null,
-        p_limit: PAGE_SIZE + 1,
-      });
+      const localityOptions = selectedSearchOptions.filter((option) => option.startsWith("locality:" )).map((option) => option.slice("locality:".length));
+      const propertyOptions = selectedSearchOptions.filter((option) => option.startsWith("property:" )).map((option) => option.slice("property:".length));
+      const searchPairs = localityOptions.length && propertyOptions.length
+        ? localityOptions.flatMap((selectedLocality) => propertyOptions.map((selectedType) => ({ selectedLocality, selectedType })))
+        : localityOptions.length
+          ? localityOptions.map((selectedLocality) => ({ selectedLocality, selectedType: "" }))
+          : propertyOptions.length
+            ? propertyOptions.map((selectedType) => ({ selectedLocality: "", selectedType }))
+            : [{ selectedLocality: "", selectedType: "" }];
+      const requests = searchPairs
+        .filter(({ selectedType }) => !selectedType || type === "all" || type === selectedType)
+        .map(({ selectedLocality, selectedType }) => supabase.rpc("get_public_feed", {
+          p_query: null,
+          p_purpose: purpose === "all" ? null : purpose,
+          p_property_type: selectedType || (type === "all" ? null : type),
+          p_city: city === "all" ? null : city,
+          p_locality: selectedLocality || (locality === "all" ? null : locality),
+          p_min_price: minPrice,
+          p_max_price: maxPrice,
+          p_bedrooms: bedrooms === "all" ? null : Number(bedrooms),
+          p_min_area: minArea,
+          p_max_area: maxArea,
+          p_furnishing: furnishing === "all" ? null : furnishing,
+          p_possession: null,
+          p_posted_by: postedBy === "all" ? null : postedBy,
+          p_cursor_published_at: cursor?.published_at || null,
+          p_cursor_id: cursor?.id || null,
+          p_limit: PAGE_SIZE + 1,
+        }));
+      const responses = await Promise.all(requests);
+      const error = responses.find((response) => response.error)?.error;
       if (error) {
         setLoadError("Properties could not be loaded. Please try again.");
         if (reset) setItems([]);
       } else {
-        const rows = (data || []) as Listing[];
+        const rows = Array.from(new Map(responses.flatMap((response) => (response.data || []) as Listing[]).map((item) => [item.id, item])).values())
+          .sort((a, b) => (b.published_at || "").localeCompare(a.published_at || "") || b.id.localeCompare(a.id));
         const page = rows.slice(0, PAGE_SIZE);
         const response = page.length
           ? await supabase.rpc("get_public_view_counts", {
@@ -880,7 +896,6 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       setLoadingMore(false);
     },
     [
-      appliedQuery,
       area,
       bedrooms,
       budget,
@@ -889,6 +904,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       locality,
       postedBy,
       purpose,
+      selectedSearchOptions,
       type,
     ],
   );
@@ -900,22 +916,22 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     if (city === "all") return;
     let active = true;
     supabase.rpc("get_public_localities", { p_city: city }).then(({ data }) => {
-      if (active)
-        setDatabaseLocalities(
-          (data || []).map((row: { locality: string }) => row.locality),
-        );
+        if (active)
+          setDatabaseLocalitiesByCity((current) => ({
+            ...current,
+            [city]: (data || []).map((row: { locality: string }) => row.locality),
+          }));
     });
     return () => {
       active = false;
     };
   }, [city]);
   const clear = () => {
-    setQuery("");
-    setAppliedQuery("");
     setPurpose("sale");
     setType("all");
     setCity("all");
     setLocality("all");
+    setSelectedSearchOptions([]);
     setBudget("all");
     setBedrooms("all");
     setArea("all");
@@ -924,12 +940,14 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   };
   const visibleItems = useMemo(() => items.filter((listing) => {
     if (!isDummyListing(listing)) return true;
-    const search = appliedQuery.toLowerCase();
-    if (search && !`${listing.title} ${listing.city} ${listing.locality} ${listing.property_type}`.toLowerCase().includes(search)) return false;
     if (purpose !== "all" && listing.purpose !== purpose) return false;
     if (type !== "all" && listing.property_type !== type) return false;
     if (city !== "all" && listing.city !== city) return false;
     if (locality !== "all" && listing.locality !== locality) return false;
+    const selectedLocalities = selectedSearchOptions.filter((option) => option.startsWith("locality:")).map((option) => option.slice(9));
+    const selectedProperties = selectedSearchOptions.filter((option) => option.startsWith("property:")).map((option) => option.slice(9));
+    if (selectedLocalities.length && !selectedLocalities.includes(listing.locality)) return false;
+    if (selectedProperties.length && !selectedProperties.includes(listing.property_type)) return false;
     if (bedrooms !== "all" && listing.bedrooms !== Number(bedrooms)) return false;
     if (furnishing !== "all" && listing.furnishing_status !== furnishing) return false;
     if (postedBy !== "all" && listing.posted_by !== postedBy) return false;
@@ -942,7 +960,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     if (area === "mid" && (sqft < 1000 || sqft > 2000)) return false;
     if (area === "large" && sqft <= 2000) return false;
     return true;
-  }), [items, appliedQuery, purpose, type, city, locality, budget, bedrooms, area, furnishing, postedBy]);
+  }), [items, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
   const featuredListing = items[0];
   const propertyTypes = [
     { value: "all", label: "All properties" },
@@ -976,17 +994,23 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
             </div>
           </article>
         </div>
-        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); const selectedLocality = availableLocalities.find((value) => value.toLowerCase() === query.trim().toLowerCase()); if (selectedLocality) { setLocality(selectedLocality); setAppliedQuery(""); } else { setLocality("all"); setAppliedQuery(query.trim()); } }}>
+        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" }); }}>
           <div className="market-purpose-tabs" role="group" aria-label="Looking to buy or rent">
             <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy a home</button>
             <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent a home</button>
           </div>
-          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setQuery(""); setAppliedQuery(""); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
-          <label className="market-search-query"><span>Locality or property</span><input list="market-locality-suggestions" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={city === "all" ? "Choose a city or search listings" : `Choose a locality in ${city}`} /><datalist id="market-locality-suggestions">{availableLocalities.map((value) => <option key={value} value={value} />)}{items.filter((item) => city === "all" || item.city === city).map((item) => <option key={`property-${item.id}`} value={item.title} />)}</datalist></label>
+          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <div className="market-search-query">
+            <span>Locality or property <small>Select all that apply</small></span>
+            <div className="market-multiselect-list" role="group" aria-label="Select localities and property types">
+              <div className="market-option-group"><b>Localities{city !== "all" ? ` in ${city}` : ""}</b><div>{availableLocalities.length ? availableLocalities.map((value) => { const option = `locality:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setLocality("all"); setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option]); }}>{value}</button>; }) : <small>{city === "all" ? "Choose a city to see localities" : "No localities available"}</small>}</div></div>
+              <div className="market-option-group"><b>Property type</b><div>{searchPropertyTypes.map((value) => { const option = `property:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option])}>{value}</button>; })}</div></div>
+            </div>
+          </div>
           <label className="market-search-select market-budget"><span>Budget</span><select value={budget} onChange={(e) => setBudget(e.target.value)}><option value="all">Any budget</option><option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option><option value="mid">{purpose === "rent" ? "₹25k–₹50k" : "₹1 Cr–₹3 Cr"}</option><option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option></select></label>
-          <button className="market-search-submit" type="submit">Find a property <Search /></button>
+          <button className="market-search-submit" type="submit">Find {selectedSearchOptions.length ? `(${selectedSearchOptions.length})` : "a property"} <Search /></button>
         </form>
-          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); setQuery(""); setAppliedQuery(""); }}>{value} <ArrowLeft /></button>)}</div>
+          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}>{value} <ArrowLeft /></button>)}</div>
       </div>
       <section className="market-properties" aria-labelledby="property-reels">
       <div className="results-head" id="property-reels">
