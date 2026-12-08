@@ -1209,8 +1209,9 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   );
 }
 
-function PublisherJourney({ onDirect, onInstagram, onResume, profile, items, instagramConnected }: { onDirect: () => void; onInstagram: () => void; onResume: () => void; profile: Profile | null; items: Listing[]; instagramConnected: boolean }) {
+function PublisherJourney({ onDirect, onEdit, profile, items, instagramConnected, contactPhone, ownerId, onImported }: { onDirect: () => void; onEdit: (listing: Listing) => void; profile: Profile | null; items: Listing[]; instagramConnected: boolean; contactPhone: string; ownerId: string; onImported: () => void }) {
   const [connected, setConnected] = useState(instagramConnected);
+  const [importerOpen, setImporterOpen] = useState(false);
   const [savedReels, setSavedReels] = useState<Array<{ instagram_media_id: string; permalink: string; caption: string; username: string | null }>>([]);
   useEffect(() => {
     const sync = () => setConnected(Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY)));
@@ -1227,7 +1228,7 @@ function PublisherJourney({ onDirect, onInstagram, onResume, profile, items, ins
     });
     return () => { active = false; };
   }, [profile?.id]);
-  const savedItems = items.filter((item) => ["draft", "pending_review", "published"].includes(item.status)).slice(0, 6);
+  const savedItems = items.filter((item) => ["draft", "pending_review", "approved", "published"].includes(item.status));
   const listedMediaIds = new Set(items.map((item) => item.instagram_media_id).filter(Boolean));
   const unlistedSavedReels = savedReels.filter((reel) => !listedMediaIds.has(reel.instagram_media_id));
   const savedCount = savedItems.length + unlistedSavedReels.length;
@@ -1246,22 +1247,23 @@ function PublisherJourney({ onDirect, onInstagram, onResume, profile, items, ins
         </aside>
         <div className="onboarding-main">
           <header className="onboarding-heading"><span className="onboarding-kicker">WELCOME BACK</span><h1>Pick up where you left off</h1><p>Your saved drafts are here when you’re ready, even if you signed out or refreshed.</p></header>
-          {!connected && <div className="onboarding-alert"><span><CircleAlert size={18}/></span><div><b>Instagram isn’t connected</b><p>Your saved drafts are safe. Reconnect Instagram to import more reels.</p></div><button className="secondary" onClick={onInstagram}><RefreshCw size={17}/> Reconnect Instagram</button></div>}
-          {connected && <div className="onboarding-alert connected"><span><Check size={18}/></span><div><b>Instagram connected{profile?.instagram_id ? ` · @${profile.instagram_id}` : ""}</b><p>Your saved listings load below. Fetch Instagram only when you want to import new reels.</p></div><button className="secondary" onClick={onInstagram}><RefreshCw size={17}/> Fetch reels</button></div>}
-          <section className="onboarding-saved">
+          {!connected && <div className="onboarding-alert"><span><CircleAlert size={18}/></span><div><b>Instagram isn’t connected</b><p>Your saved drafts are safe. Reconnect Instagram to import more reels.</p></div><button className="secondary" onClick={() => setImporterOpen(true)}><RefreshCw size={17}/> Reconnect Instagram</button></div>}
+          {connected && <div className="onboarding-alert connected"><span><Check size={18}/></span><div><b>Instagram connected{profile?.instagram_id ? ` · @${profile.instagram_id}` : ""}</b><p>Your saved listings load below. Fetch Instagram only when you want to import new reels.</p></div><button className="secondary" onClick={() => setImporterOpen(true)}><RefreshCw size={17}/> Fetch reels</button></div>}
+          <section className="onboarding-saved" id="onboarding-saved-drafts">
             <header><span className="onboarding-file-icon"><FileText size={20}/></span><div><b>Your saved drafts</b><small>Next step: Review and submit for approval</small></div><span className="onboarding-count"><Check size={13}/>{savedCount} saved</span></header>
             {savedItems.length || unlistedSavedReels.length ? <>{savedItems.map((listing) => <article key={listing.id}>
               {listing.poster_url ? <Image src={listing.poster_url} alt="" width={72} height={55} unoptimized/> : <span className="onboarding-thumb"><Video size={20}/></span>}
               <div><b>{listing.title || "Untitled property"}</b><small>{[listing.locality, listing.city].filter(Boolean).join(", ")}</small></div>
-              <span className={`onboarding-status ${listing.status}`}>{listing.status === "pending_review" ? "Submitted" : listing.status === "published" ? "Live" : "Draft"}</span>
-              <button type="button" className="onboarding-edit" onClick={() => listing.status === "draft" ? onResume() : onResume()}>Open</button>
+              <span className={`onboarding-status ${listing.status}`}>{listing.status === "pending_review" ? "Submitted" : listing.status === "published" || listing.status === "approved" ? "Live" : "Draft"}</span>
+              <button type="button" className="onboarding-edit" onClick={() => onEdit(listing)}>Edit</button>
             </article>)}{unlistedSavedReels.map((reel) => <article key={reel.instagram_media_id}>
-              <span className="onboarding-thumb"><Video size={20}/></span><div><b>{reel.caption || "Instagram reel draft"}</b><small>{reel.username ? `@${reel.username} · ` : ""}Saved reel · details can be added later</small></div><span className="onboarding-status">Draft</span><button type="button" className="onboarding-edit" onClick={onInstagram}>Open</button>
+              <span className="onboarding-thumb"><Video size={20}/></span><div><b>{reel.caption || "Instagram reel draft"}</b><small>{reel.username ? `@${reel.username} · ` : ""}Saved reel · details can be added later</small></div><span className="onboarding-status">Draft</span><button type="button" className="onboarding-edit" onClick={() => setImporterOpen(true)}>Open</button>
             </article>)}</> : <p className="onboarding-empty">No saved drafts yet. Choose a video source to get started.</p>}
           </section>
-          <footer className="onboarding-footer"><span>You can edit drafts without reconnecting Instagram.</span><div><button className="secondary" onClick={onDirect}><Upload size={16}/> Upload a video</button><button className="primary" onClick={savedCount ? onResume : onInstagram}>{savedCount ? "Resume drafts" : "Add videos"} <ArrowRight size={18}/></button></div></footer>
+          <footer className="onboarding-footer"><span>You can edit drafts without reconnecting Instagram.</span><div><button className="secondary" onClick={onDirect}><Upload size={16}/> Upload a video</button><button className="primary" onClick={savedCount ? () => document.getElementById("onboarding-saved-drafts")?.scrollIntoView({ behavior: "smooth", block: "center" }) : () => setImporterOpen(true)}>{savedCount ? "Resume drafts" : "Add videos"} <ArrowRight size={18}/></button></div></footer>
         </div>
       </div>
+      {importerOpen && <div className="onboarding-import-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setImporterOpen(false); }}><div className="onboarding-import-dialog" role="dialog" aria-modal="true" aria-label="Import Instagram reels"><InstagramReelPicker onClose={() => setImporterOpen(false)} connected={connected} contactPhone={contactPhone} onSaved={onImported} accountType={profile?.account_type} profile={profile} ownerId={ownerId}/></div></div>}
     </section>
   );
 }
@@ -1539,7 +1541,7 @@ function PostForm({
   );
 
   if (previewData) return (
-    <section className="workspace publisher-preview">
+    <section className="workspace publisher-preview publisher-form">
       <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
       <div className="publisher-preview-layout">
         <div className="publisher-preview-media">{preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
@@ -1557,7 +1559,7 @@ function PostForm({
   );
 
   return (
-    <section className="workspace">
+    <section className="workspace publisher-form">
       <header className="section-head">
         <div>
           <span className="eyebrow">
@@ -2975,7 +2977,7 @@ function Dashboard({
   }
 
   return (
-    <section className="workspace">
+    <section className="workspace publisher-dashboard">
       <header className="section-head compact">
         <div>
           <span className="eyebrow">Your portfolio</span>
@@ -3408,7 +3410,7 @@ export default function Portal() {
   const [queue, setQueue] = useState<Listing[]>([]);
   const [analyticsItems, setAnalyticsItems] = useState<Listing[]>([]);
   const [editing, setEditing] = useState<Listing | null>(null);
-  const [publisherSource, setPublisherSource] = useState<"source" | "direct" | "instagram">("source");
+  const [publisherSource, setPublisherSource] = useState<"source" | "direct">("source");
   const [instagramImportQueue, setInstagramImportQueue] = useState<ImportedInstagramReel[]>([]);
   const [instagramQueueTotal, setInstagramQueueTotal] = useState(0);
   const load = useCallback(async () => {
@@ -3595,7 +3597,6 @@ export default function Portal() {
   const nav = [
     { id: "feed" as View, label: "Discover", icon: Home },
     { id: "post" as View, label: "Post for free", icon: Plus },
-    { id: "dashboard" as View, label: "My posts", icon: Video },
   ];
   if (isStaff) nav.push({ id: "admin", label: "Review", icon: ShieldCheck });
   return (
@@ -3638,7 +3639,7 @@ export default function Portal() {
                     <UserRound /> My profile
                   </button>
                   <button onClick={() => guarded("dashboard")}>
-                    <UserRound /> My posts
+                    <UserRound /> Saved listings
                   </button>
                   <button
                     onClick={() => {
@@ -3714,16 +3715,6 @@ export default function Portal() {
             }
           }}
           />
-        ) : publisherSource === "instagram" ? (
-          <InstagramReelPicker
-            onClose={() => setPublisherSource("source")}
-            connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
-            contactPhone={profile?.phone_e164 || session.user.phone || ""}
-            onSaved={() => void load()}
-            accountType={profile?.account_type}
-            profile={profile}
-            ownerId={profile?.id || session.user.id}
-          />
         ) : publisherSource === "direct" ? (
           <PostForm
             key="direct-new"
@@ -3740,28 +3731,25 @@ export default function Portal() {
         ) : (
           <PublisherJourney
             onDirect={() => setPublisherSource("direct")}
-            onInstagram={() => setPublisherSource("instagram")}
-            onResume={() => setView("dashboard")}
+            onEdit={(listing) => void editRejected(listing)}
             profile={profile}
             items={mine}
             instagramConnected={false}
+            contactPhone={profile?.phone_e164 || session.user.phone || ""}
+            ownerId={profile?.id || session.user.id}
+            onImported={() => void load()}
           />
         )
       ) : view === "dashboard" && session ? (
-        <Dashboard
-          items={mine}
-          enquiries={enquiries}
-          contactPhone={profile?.phone_e164 || session.user.phone || ""}
-          profile={profile}
-          ownerId={session.user.id}
-          onPost={() => {
-            setEditing(null);
-            setInstagramImportQueue([]);
-            setInstagramQueueTotal(0);
-            guarded("post");
-          }}
+        <PublisherJourney
+          onDirect={() => { setPublisherSource("direct"); setView("post"); }}
           onEdit={(listing) => void editRejected(listing)}
-          onRefresh={() => void load()}
+          profile={profile}
+          items={mine}
+          instagramConnected={false}
+          contactPhone={profile?.phone_e164 || session.user.phone || ""}
+          ownerId={profile?.id || session.user.id}
+          onImported={() => void load()}
         />
       ) : view === "admin" && isStaff ? (
         <Admin
@@ -3776,7 +3764,6 @@ export default function Portal() {
         <button className={view === "feed" && activeFeedTab === "home" ? "active" : ""} onClick={() => { setActiveFeedTab("home"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Home /><span>Home</span></button>
         <button className={view === "feed" && activeFeedTab === "explore" ? "active" : ""} onClick={() => { setActiveFeedTab("explore"); setView("feed"); window.setTimeout(() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }}><Search /><span>Explore</span></button>
         <button className="mobile-post-action" onClick={() => guarded("post")}><Plus /><span>Post Free</span></button>
-        <button className={view === "dashboard" ? "active" : ""} onClick={() => guarded("dashboard")}><Building2 /><span>My Listings</span></button>
         <button onClick={openProfile}><UserRound /><span>Account</span></button>
       </nav>
       {login && <LoginModal onClose={() => setLogin(false)} onProfileComplete={setProfile} resumeProfile={Boolean(session && !profile)} initialPhone={session?.user.phone || ""} />}
