@@ -49,6 +49,9 @@ import {
   Zap,
   X,
   ArrowRight,
+  Cloud,
+  FileText,
+  RefreshCw,
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { recordEngagement } from "../lib/analytics";
@@ -1206,77 +1209,61 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   );
 }
 
-function PublisherJourney({ onDirect, onInstagram, contactPhone, profile }: { onDirect: () => void; onInstagram: () => void; contactPhone: string; profile: Profile | null }) {
-  const [step, setStep] = useState<"account" | "profile" | "source">(() => {
-    try { return localStorage.getItem("reelestate-publisher-profile") || (profile?.account_type && profile.account_type !== "buyer") ? "source" : "account"; } catch { return profile?.account_type && profile.account_type !== "buyer" ? "source" : "account"; }
-  });
-  const [accountType, setAccountType] = useState(profile?.account_type && profile.account_type !== "buyer" ? profile.account_type : "owner");
-  const [fullName, setFullName] = useState([profile?.first_name, profile?.last_name].filter(Boolean).join(" "));
-  const [city, setCity] = useState(profile?.operating_city && profile.operating_city in CITY_LOCALITIES ? profile.operating_city : "Raipur");
-  const [email, setEmail] = useState(profile?.email || "");
-
-  function saveProfile(event: FormEvent) {
-    event.preventDefault();
-    const profile = { accountType, fullName: fullName.trim(), city, email: email.trim() };
-    try { localStorage.setItem("reelestate-publisher-profile", JSON.stringify(profile)); } catch { /* Profile setup can continue in-memory. */ }
-    setStep("source");
-  }
-
-  if (step === "account") return (
-    <section className="workspace publisher-journey">
-      <form className="publisher-panel" onSubmit={saveProfile}>
-        <div className="publisher-progress"><span>Publisher setup</span><b>Step 1 of 2</b><i><span /></i></div>
-        <span className="eyebrow">Welcome to ReelEstate</span>
-        <h1>How would you like to use ReelEstate?</h1>
-        <p>Select your account type. You can add other roles later.</p>
-        <div className="publisher-quick-profile">
-          <h2><UserRound /> Quick profile details</h2>
-          <div className="form-grid two">
-            <label>Full legal name<input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Enter your full name" minLength={2} maxLength={120} required /></label>
-            <label>WhatsApp number<input value={contactPhone} readOnly aria-label="Verified WhatsApp number" /></label>
-            <label>Email <small>(optional)</small><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} /></label>
-            <label>City / operating hub<select value={city} onChange={(event) => setCity(event.target.value)}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((value) => <option key={value}>{value}</option>)}</select></label>
-          </div>
-        </div>
-        <h2 className="publisher-role-heading">Choose your publishing role</h2>
-        <div className="publisher-role-grid">
-          {[{ id: "owner", title: "Property Owner", copy: "List your own properties." }, { id: "broker", title: "Broker / Agent", copy: "Manage property listings." }, { id: "builder", title: "Builder / Developer", copy: "Promote projects and properties." }].map((role) => (
-            <button type="button" key={role.id} className={accountType === role.id ? "selected" : ""} onClick={() => setAccountType(role.id as "owner" | "broker" | "builder")}>
-              <Building2 /><span><strong>{role.title}</strong><small>{role.copy}</small></span><Check />
-            </button>
-          ))}
-        </div>
-        <button className="primary full">Complete profile &amp; start publishing <ArrowLeft className="publisher-forward-icon" /></button>
-      </form>
-    </section>
-  );
-
+function PublisherJourney({ onDirect, onInstagram, onResume, profile, items, instagramConnected }: { onDirect: () => void; onInstagram: () => void; onResume: () => void; profile: Profile | null; items: Listing[]; instagramConnected: boolean }) {
+  const [connected, setConnected] = useState(instagramConnected);
+  const [savedReels, setSavedReels] = useState<Array<{ instagram_media_id: string; permalink: string; caption: string; username: string | null }>>([]);
+  useEffect(() => {
+    const sync = () => setConnected(Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY)));
+    sync();
+    window.addEventListener("storage", sync);
+    window.addEventListener("message", sync);
+    return () => { window.removeEventListener("storage", sync); window.removeEventListener("message", sync); };
+  }, []);
+  useEffect(() => {
+    if (!profile?.id) return;
+    let active = true;
+    void supabase.from("instagram_reel_drafts").select("instagram_media_id,permalink,caption,username").eq("owner_id", profile.id).order("updated_at", { ascending: false }).then(({ data }) => {
+      if (active) setSavedReels((data || []) as typeof savedReels);
+    });
+    return () => { active = false; };
+  }, [profile?.id]);
+  const savedItems = items.filter((item) => ["draft", "pending_review", "published"].includes(item.status)).slice(0, 6);
+  const listedMediaIds = new Set(items.map((item) => item.instagram_media_id).filter(Boolean));
+  const unlistedSavedReels = savedReels.filter((reel) => !listedMediaIds.has(reel.instagram_media_id));
+  const savedCount = savedItems.length + unlistedSavedReels.length;
   return (
-    <section className="workspace publisher-journey">
-      <div className="publisher-panel">
-        <div className="publisher-progress"><span>Post property flow</span><b>Step 2 of 2</b><i><span /></i></div>
-        <span className="eyebrow">Let&apos;s showcase your property</span>
-        <h1>How would you like to add your property reel?</h1>
-        <p>Choose a video source. Both options continue to the same property details and review process.</p>
-        <div className="publisher-source-grid">
-          <button type="button" className="publisher-source recommended" onClick={onInstagram}>
-            <span className="publisher-source-icon"><InstagramIcon /></span>
-            <span><small>Recommended</small><strong>Connect Instagram</strong><p>Import an authorized reel from your professional account.</p></span>
-            <span className="publisher-source-action">Connect Instagram</span>
-          </button>
-          <button type="button" className="publisher-source" onClick={onDirect}>
-            <span className="publisher-source-icon"><Upload /></span>
-            <span><strong>Upload Video</strong><p>Upload directly from your phone or computer.</p><small>MP4 / MOV · up to 200 MB</small></span>
-            <span className="publisher-source-action">Upload a Video</span>
-          </button>
+    <section className="workspace onboarding-workspace">
+      <div className="onboarding-layout">
+        <aside className="onboarding-sidebar">
+          <div><span className="onboarding-kicker">GET STARTED</span><h2>Reel import &amp; publishing</h2></div>
+          <ol className="onboarding-steps">
+            <li className="complete"><span><Check size={16}/></span><div><b>Choose a source</b><small>Instagram or device</small></div></li>
+            <li className="complete"><span><Check size={16}/></span><div><b>Add videos</b><small>Import reels or upload files</small></div></li>
+            <li className="current"><span>3</span><div><b>Save as drafts</b><small>Add listing details</small></div></li>
+            <li><span>4</span><div><b>Submit for approval</b><small>Send listings for review</small></div></li>
+          </ol>
+          <div className="onboarding-persistence"><Cloud size={18}/><div><b>Pick up anytime</b><p>Your saved progress stays with your ReelEstate account.</p></div></div>
+        </aside>
+        <div className="onboarding-main">
+          <header className="onboarding-heading"><span className="onboarding-kicker">WELCOME BACK</span><h1>Pick up where you left off</h1><p>Your saved drafts are here when you’re ready, even if you signed out or refreshed.</p></header>
+          {!connected && <div className="onboarding-alert"><span><CircleAlert size={18}/></span><div><b>Instagram isn’t connected</b><p>Your saved drafts are safe. Reconnect Instagram to import more reels.</p></div><button className="secondary" onClick={onInstagram}><RefreshCw size={17}/> Reconnect Instagram</button></div>}
+          {connected && <div className="onboarding-alert connected"><span><Check size={18}/></span><div><b>Instagram connected{profile?.instagram_id ? ` · @${profile.instagram_id}` : ""}</b><p>Your saved listings load below. Fetch Instagram only when you want to import new reels.</p></div><button className="secondary" onClick={onInstagram}><RefreshCw size={17}/> Fetch reels</button></div>}
+          <section className="onboarding-saved">
+            <header><span className="onboarding-file-icon"><FileText size={20}/></span><div><b>Your saved drafts</b><small>Next step: Review and submit for approval</small></div><span className="onboarding-count"><Check size={13}/>{savedCount} saved</span></header>
+            {savedItems.length || unlistedSavedReels.length ? <>{savedItems.map((listing) => <article key={listing.id}>
+              {listing.poster_url ? <Image src={listing.poster_url} alt="" width={72} height={55} unoptimized/> : <span className="onboarding-thumb"><Video size={20}/></span>}
+              <div><b>{listing.title || "Untitled property"}</b><small>{[listing.locality, listing.city].filter(Boolean).join(", ")}</small></div>
+              <span className={`onboarding-status ${listing.status}`}>{listing.status === "pending_review" ? "Submitted" : listing.status === "published" ? "Live" : "Draft"}</span>
+              <button type="button" className="onboarding-edit" onClick={() => listing.status === "draft" ? onResume() : onResume()}>Open</button>
+            </article>)}{unlistedSavedReels.map((reel) => <article key={reel.instagram_media_id}>
+              <span className="onboarding-thumb"><Video size={20}/></span><div><b>{reel.caption || "Instagram reel draft"}</b><small>{reel.username ? `@${reel.username} · ` : ""}Saved reel · details can be added later</small></div><span className="onboarding-status">Draft</span><button type="button" className="onboarding-edit" onClick={onInstagram}>Open</button>
+            </article>)}</> : <p className="onboarding-empty">No saved drafts yet. Choose a video source to get started.</p>}
+          </section>
+          <footer className="onboarding-footer"><span>You can edit drafts without reconnecting Instagram.</span><div><button className="secondary" onClick={onDirect}><Upload size={16}/> Upload a video</button><button className="primary" onClick={savedCount ? onResume : onInstagram}>{savedCount ? "Resume drafts" : "Add videos"} <ArrowRight size={18}/></button></div></footer>
         </div>
       </div>
     </section>
   );
-}
-
-function InstagramIcon() {
-  return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.35" cy="6.65" r="1" fill="currentColor" stroke="none"/></svg>;
 }
 
 function PostForm({
@@ -2833,7 +2820,6 @@ function Dashboard({
   onEdit: (listing: Listing) => void;
   onRefresh: () => void;
 }) {
-  const [instagramOpen, setInstagramOpen] = useState(false);
   const [detailsListing, setDetailsListing] = useState<Listing | null>(null);
   const [listingFilter, setListingFilter] = useState<Listing["status"] | "all">("all");
   const [instagramConnected, setInstagramConnected] = useState(false);
@@ -2891,7 +2877,6 @@ function Dashboard({
     localStorage.removeItem(INSTAGRAM_ACCOUNT_KEY);
     localStorage.removeItem("reelestate-instagram-reels");
     syncInstagramStatus();
-    setInstagramOpen(false);
   };
 
   const filteredItems = items.filter((item) => listingFilter === "all" || item.status === listingFilter);
@@ -3049,8 +3034,8 @@ function Dashboard({
               </span>
             </div>
           )}
-          <button className="secondary" onClick={() => setInstagramOpen(true)}>
-            <Video /> {instagramConnected ? "Fetch reels" : "Connect Instagram"}
+          <button className="secondary" onClick={onPost}>
+            <Video /> {instagramConnected ? "Import reels" : "Connect Instagram"}
           </button>
           {instagramConnected && (
             <button className="secondary" onClick={disconnectInstagram}>
@@ -3077,17 +3062,6 @@ function Dashboard({
           <button type="button" className="primary" onClick={() => onEdit(item)}>Edit &amp; resubmit</button>
         </article>)}
       </section>}
-      {instagramOpen && (
-        <InstagramReelPicker
-          onClose={() => setInstagramOpen(false)}
-          connected={instagramConnected}
-          contactPhone={contactPhone}
-          onSaved={onRefresh}
-          accountType={profile?.account_type}
-          profile={profile}
-          ownerId={ownerId}
-        />
-      )}
       {availabilityError && <p className="form-error" role="alert"><CircleAlert size={16} />{availabilityError}</p>}
       {deleteError && <p className="form-error" role="alert"><CircleAlert size={16} />{deleteError}</p>}
       {draftSubmitError && <p className="form-error" role="alert"><CircleAlert size={16} />{draftSubmitError}</p>}
@@ -3546,7 +3520,8 @@ export default function Portal() {
     const onInstagramConnected = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === "instagram-connected") {
-        setView("dashboard");
+        setView("post");
+        setPublisherSource("source");
         setMenu(false);
       }
     };
@@ -3557,7 +3532,7 @@ export default function Portal() {
     const url = new URL(window.location.href);
     if (url.searchParams.get("instagram") !== "connected") return;
     window.history.replaceState(null, "", url.pathname);
-    void Promise.resolve().then(() => setView("dashboard"));
+    void Promise.resolve().then(() => { setView("post"); setPublisherSource("source"); });
   }, []);
   useEffect(() => {
     const stop = () =>
@@ -3766,8 +3741,10 @@ export default function Portal() {
           <PublisherJourney
             onDirect={() => setPublisherSource("direct")}
             onInstagram={() => setPublisherSource("instagram")}
-            contactPhone={profile?.phone_e164 || session.user.phone || ""}
+            onResume={() => setView("dashboard")}
             profile={profile}
+            items={mine}
+            instagramConnected={false}
           />
         )
       ) : view === "dashboard" && session ? (
