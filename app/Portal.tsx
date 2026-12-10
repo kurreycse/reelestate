@@ -49,9 +49,9 @@ import {
   Zap,
   X,
   ArrowRight,
-  Cloud,
   FileText,
   RefreshCw,
+  Database,
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { recordEngagement } from "../lib/analytics";
@@ -2081,6 +2081,7 @@ function EnquiryInbox({
 
 function InstagramReelPicker({
   onClose,
+  onDirect,
   contactPhone,
   onSaved,
   connected,
@@ -2091,6 +2092,7 @@ function InstagramReelPicker({
   onEditListing,
 }: {
   onClose: () => void;
+  onDirect: () => void;
   contactPhone: string;
   onSaved: () => void;
   connected: boolean;
@@ -2346,7 +2348,35 @@ function InstagramReelPicker({
         return reelSort === "newest" ? secondTime - firstTime : firstTime - secondTime;
       });
   }, [newReels, reelSearch, reelSort]);
-  const visibleSelectableReels = [...visibleDrafts, ...visibleReels];
+const visibleSelectableReels = activeStage === "Initial" ? visibleReels : activeStage === "Draft" ? visibleDrafts : [];
+  const reviewReels = submittedReels.filter((reel) => reel.listingStatus === "pending_review");
+  const liveReels = submittedReels.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published");
+  const studioListings = listings.filter((listing) => !listing.instagram_media_id);
+  const draftListings = studioListings.filter((listing) => listing.status === "draft");
+  const reviewListings = studioListings.filter((listing) => listing.status === "pending_review");
+  const liveListings = studioListings.filter((listing) => listing.status === "approved" || listing.status === "published");
+  const studioCounts = {
+    Initial: newReels.length,
+    Draft: savedDrafts.length + draftListings.length,
+    Review: reviewReels.length + reviewListings.length,
+    Live: liveReels.length + liveListings.length,
+    "Import History": reels.length + listings.filter((listing) => Boolean(listing.instagram_media_id)).length,
+  };
+  const stageReels = activeStage === "Initial" ? visibleReels
+    : activeStage === "Draft" ? visibleDrafts
+    : activeStage === "Review" ? visibleSubmitted.filter((reel) => reel.listingStatus === "pending_review")
+    : activeStage === "Live" ? visibleSubmitted.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published")
+    : [];
+  const stageListings = activeStage === "Draft" ? draftListings
+    : activeStage === "Review" ? reviewListings
+    : activeStage === "Live" ? liveListings
+    : [];
+  const stageHeading = activeStage === "Initial" ? "Initial" : activeStage;
+  const stageDescription = activeStage === "Initial" ? "New reels stay here until you save them as drafts or submit them for review."
+    : activeStage === "Draft" ? "Saved to your ReelEstate database. No Instagram sync is running."
+    : activeStage === "Review" ? "Listings waiting for ReelEstate review."
+    : activeStage === "Live" ? "Approved and published listings from your account."
+    : "Saved reel imports and listing status changes from your ReelEstate database.";
   const selectedVisibleCount = visibleSelectableReels.filter((reel) => selectedReelIds.includes(reel.id)).length;
   const allVisibleSelected = visibleSelectableReels.length > 0 && selectedVisibleCount === visibleSelectableReels.length;
 
@@ -2573,90 +2603,41 @@ function InstagramReelPicker({
     </article>;
   };
 
+  const historyReels = reels.filter((reel) => reel.isDraft || reel.listingId);
+  const showSelection = activeStage === "Initial" || activeStage === "Draft";
   return (
-    <section className="instagram-inline" aria-labelledby="instagram-title">
-      <div className="instagram-inline-heading">
-        <div>
-          <span className="eyebrow">Instagram</span>
-        <h2 id="instagram-title">{connected ? "Your Instagram listings" : "Your saved Instagram listings"}</h2>
-        </div>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close reel list"><X /></button>
-      </div>
-        <p className="modal-intro">
-          {connected
-            ? "Drafts and submitted reels load from your saved listings. Fetch Instagram only when you want to import new reels."
-            : "Your saved drafts and submitted reels load here directly. Connect Instagram only when you want to import new reels."}
-        </p>
-        {!connected && (
-          <button className="primary full" disabled={busy} onClick={() => void connect()}>
-            {busy ? <Loader2 className="spin" /> : <Video />}
-            {busy ? "Loading saved reels…" : "Connect Instagram"}
-          </button>
-        )}
-        {connected && (
-          <button className="secondary full" disabled={busy} onClick={() => void connect()}>
-            {busy ? <Loader2 className="spin" /> : <Video />}
-            {busy ? "Loading reels…" : "Fetch reels"}
-          </button>
-        )}
-        {(connected || reels.length > 0) && <label>Posting as
-          <select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}>
-            <option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option>
-          </select>
-        </label>}
-        {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
-        {notice && <div className="form-success" role="status"><Check size={16} />{notice}</div>}
-        {saveProgress && <p className="instagram-save-progress" role="status"><Loader2 className="spin" size={16} />{saveProgress}</p>}
-        {!busy && !error && reels.length === 0 && <p className="instagram-empty">{connected ? "No saved reels yet. Fetch reels to import new Instagram content." : "No saved drafts or submitted Instagram reels yet."}</p>}
-        {reels.length > 0 && (
-          <>
-            <ol className={marketStyles.importSteps}>
-              <li><b>1</b><span><strong>Choose a reel</strong><small>Select a walkthrough to import.</small></span></li>
-              <li><b>2</b><span><strong>Add property details</strong><small>Confirm price, location and contact.</small></span></li>
-              <li><b>3</b><span><strong>Save or submit</strong><small>Keep a database draft or send it for review.</small></span></li>
-            </ol>
-            <div className="instagram-reel-summary" aria-live="polite">
-              <span><strong>{newReels.length}</strong> new reels</span>
-              <span><strong>{savedDrafts.length}</strong> drafts</span>
-              <span><strong>{alreadySavedCount}</strong> submitted/listed</span>
-            </div>
-            <div className="instagram-reel-tools">
-              <label className="instagram-reel-search">
-                <Search size={16} aria-hidden="true" />
-                <input type="search" aria-label="Search reels by caption" value={reelSearch} onChange={(event) => setReelSearch(event.target.value)} placeholder="Search captions" />
-              </label>
-              <label className="instagram-reel-sort">Sort by
-                <select value={reelSort} onChange={(event) => setReelSort(event.target.value as "newest" | "oldest")}>
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </label>
-            </div>
-            <div className="instagram-reel-selection">
-              <label className="instagram-select-all">
-                <input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)} />
-                Select visible ({visibleSelectableReels.length})
-              </label>
-              <span>{selectedReels.length} selected</span>
-            </div>
-            {savedDrafts.length > 0 && <section className="instagram-reel-section"><h3>Saved drafts <span>{visibleDrafts.length} of {savedDrafts.length}</span></h3>{visibleDrafts.length ? <div className="instagram-reel-grid">{visibleDrafts.map(renderReel)}</div> : <p className="instagram-no-results">No saved drafts match “{reelSearch.trim()}”.</p>}</section>}
-            {newReels.length > 0 && <section className="instagram-reel-section"><h3>New reels <span>{visibleReels.length} of {newReels.length}</span></h3>{visibleReels.length ? <div className="instagram-reel-grid">{visibleReels.map(renderReel)}</div> : <p className="instagram-no-results">No new reels match “{reelSearch.trim()}”.</p>}</section>}
-            {submittedReels.length > 0 && <section className="instagram-reel-section"><h3>Submitted or listed <span>{visibleSubmitted.length} of {submittedReels.length}</span></h3>{visibleSubmitted.length ? <div className="instagram-reel-grid">{visibleSubmitted.map(renderReel)}</div> : <p className="instagram-no-results">No submitted reels match “{reelSearch.trim()}”.</p>}</section>}
-            <div className="instagram-save-bar">
-              <span aria-live="polite">{selectedReels.length} selected</span>
-              <div className={marketStyles.submitCopy}><b>{selectedReels.length ? `${selectedReels.length} reel${selectedReels.length === 1 ? "" : "s"} selected` : "Select a reel to get started"}</b><small>Save a complete listing to My Listings as a database draft, or submit it for review now.</small></div>
-              <button type="button" className={`secondary ${marketStyles.draftButton}`} disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("draft")}>
-                {saving ? <Loader2 className="spin" /> : <Check />}
-                {saving ? "Saving…" : "Save as draft"}
-              </button>
-              <button type="button" className={`primary ${marketStyles.draftButton}`} disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("pending_review")}>
-                {saving ? <Loader2 className="spin" /> : <Send />}
-                {saving ? "Submitting…" : `Submit ${selectedReels.length || "selected"} for review`}
-              </button>
-            </div>
-          </>
-        )}
-    </section>
+    <main className="studio-shell">
+      <aside className="studio-sidebar">
+        <button className="studio-brand" onClick={onClose}><span><Building2 size={18}/></span><b>ReelEstate <small>STUDIO</small></b></button>
+        <button className="studio-back" onClick={onClose}><ArrowLeft size={16}/> Back to Discover</button>
+        <span className="studio-nav-label">WORKSPACE</span>
+        <nav className="studio-stage-nav" aria-label="Studio stages">
+          {(["Initial", "Draft", "Review", "Live"] as const).map((stage) => <button key={stage} className={activeStage === stage ? "active" : ""} onClick={() => setActiveStage(stage)} aria-current={activeStage === stage ? "page" : undefined}><span className={`studio-stage-dot ${stage.toLowerCase()}`}/>{stage}<b>{studioCounts[stage].toLocaleString("en-IN")}</b></button>)}
+        </nav>
+        <button className={`studio-history-link ${activeStage === "Import History" ? "active" : ""}`} onClick={() => setActiveStage("Import History")}><Clock3 size={16}/> Import History <b>{studioCounts["Import History"].toLocaleString("en-IN")}</b></button>
+        <div className="studio-db-note"><Database size={17}/><div><b>Workspace saved</b><small>Drafts and statuses load from your ReelEstate database.</small></div></div>
+      </aside>
+      <section className="studio-content">
+        <header className="studio-page-header">
+          <div><span className="studio-eyebrow">REEL ESTATE, IN MOTION</span><h1>{activeStage === "Import History" ? "Import History" : `${stageHeading} Reels`}</h1><p>{stageDescription}</p></div>
+          <div className="studio-header-actions"><button className="studio-button-secondary" onClick={onDirect}><Upload size={16}/> Upload video</button><button className="studio-button-primary" onClick={() => void connect()} disabled={busy}>{busy ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
+        </header>
+        <div className={`studio-connection ${isConnected ? "connected" : "disconnected"}`}><span className="studio-connection-dot"/><div><b>{isConnected ? `Connected${profile?.instagram_id ? ` · @${profile.instagram_id}` : " to Instagram"}` : "Instagram not connected"}</b><small>{isConnected ? "Instagram is only contacted when you choose Fetch New Reels." : "Your saved database records remain available. Connect Instagram only when you want to import."}</small></div>{lastFetchAt && <time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(lastFetchAt)}</time>}</div>
+        {error && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{error}</div>}
+        {notice && <div className="studio-alert success" role="status"><Check size={16}/>{notice}</div>}
+        {saveProgress && <div className="studio-progress" role="status"><Loader2 className="spin" size={16}/>{saveProgress}</div>}
+        {activeStage === "Import History" ? <section className="studio-history-panel"><div className="studio-history-heading"><div><h2>Saved Instagram imports</h2><p>These records are loaded from your ReelEstate database. Opening this page does not call Instagram.</p></div><span>{historyReels.length.toLocaleString("en-IN")} records</span></div>{historyReels.length ? <div className="studio-history-table"><div className="studio-history-row header"><span>Original Caption</span><span>Instagram Media ID</span><span>Stage</span><span>Published</span></div>{historyReels.map((reel) => <div className="studio-history-row" key={reel.id}><span>{reel.caption || "Instagram reel"}</span><code>{reel.id}</code><span className={`studio-status ${reel.isDraft ? "draft" : reel.listingStatus === "pending_review" ? "review" : "live"}`}>{reel.isDraft ? "Draft" : reel.listingStatus === "pending_review" ? "Review" : "Live"}</span><time>{reel.timestamp ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(reel.timestamp)) : "—"}</time></div>)}</div> : <div className="studio-empty"><FileText size={24}/><b>No Instagram imports saved yet</b><p>Fetch new reels when you’re ready. Saved records will appear in this history.</p></div>}</section> : <>
+          <div className="studio-list-toolbar"><label className="studio-search"><Search size={16}/><input type="search" value={reelSearch} onChange={(event) => setReelSearch(event.target.value)} placeholder="Search captions, titles, or media IDs"/></label><label className="studio-sort">Sort<select value={reelSort} onChange={(event) => setReelSort(event.target.value as "newest" | "oldest")}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>{isConnected && <span className="studio-username">{profile?.instagram_id ? `@${profile.instagram_id}` : "Instagram connected"}</span>}</div>
+          {showSelection && <div className="studio-selection-row"><label><input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)}/>{activeStage === "Initial" ? "Select visible initial reels" : "Select visible drafts"} <small>({visibleSelectableReels.length})</small></label><span>{selectedReels.length.toLocaleString("en-IN")} selected</span>{(isConnected || reels.length > 0) && <label className="studio-posted-by">Posting as<select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}><option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option></select></label>}</div>}
+          {busy ? <div className="studio-empty"><Loader2 className="spin" size={22}/><b>Loading saved records…</b><p>Loading from your ReelEstate database. No Instagram API call was made.</p></div> : <>
+            {stageReels.length > 0 && <div className="studio-reel-grid">{stageReels.map(renderReel)}</div>}
+            {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>{listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}<div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div><span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : "live"}`}>{listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : "Live"}</span><button onClick={() => onEditListing(listing)}>Open listing</button></article>)}
+            {stageReels.length === 0 && stageListings.length === 0 && <div className="studio-empty"><FileText size={24}/><b>{activeStage === "Initial" ? "No initial reels" : `No ${activeStage.toLowerCase()} reels yet`}</b><p>{activeStage === "Initial" ? isConnected ? "Choose Fetch New Reels when you want to sync your Instagram media." : "Connect Instagram to fetch reels. Your saved drafts and listings stay here." : activeStage === "Draft" ? "Saved reel and property drafts will appear here automatically." : activeStage === "Review" ? "Listings submitted for approval will appear here." : "Approved and published listings will appear here."}</p></div>}
+          </>}
+          {showSelection && <footer className="studio-action-bar"><div><b>{selectedReels.length ? `${selectedReels.length.toLocaleString("en-IN")} reels selected` : "Select reels to continue"}</b><small>Drafts save to ReelEstate. Required property details are checked when you submit.</small></div><button className="studio-button-secondary" disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("draft")}>{saving ? <Loader2 className="spin" size={16}/> : <Check size={16}/>} Save as Draft</button><button className="studio-button-primary" disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("pending_review")}>{saving ? <Loader2 className="spin" size={16}/> : <Send size={16}/>} Submit for Review</button></footer>}
+        </>}
+      </section>
+    </main>
   );
 }
 
@@ -3688,27 +3669,31 @@ export default function Portal() {
             }}
           />
         ) : (
-          <PublisherJourney
+          <InstagramReelPicker
+            onClose={() => setView("feed")}
             onDirect={() => setPublisherSource("direct")}
-            onEdit={(listing) => void editRejected(listing)}
-            profile={profile}
-            items={mine}
-            instagramConnected={false}
+            connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
             contactPhone={profile?.phone_e164 || session.user.phone || ""}
+            onSaved={() => void load()}
+            accountType={profile?.account_type}
+            profile={profile}
             ownerId={profile?.id || session.user.id}
-            onImported={() => void load()}
+            listings={mine}
+            onEditListing={(listing) => void editRejected(listing)}
           />
         )
       ) : view === "dashboard" && session ? (
-        <PublisherJourney
+        <InstagramReelPicker
+          onClose={() => setView("feed")}
           onDirect={() => { setPublisherSource("direct"); setView("post"); }}
-          onEdit={(listing) => void editRejected(listing)}
-          profile={profile}
-          items={mine}
-          instagramConnected={false}
+          connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
           contactPhone={profile?.phone_e164 || session.user.phone || ""}
+          onSaved={() => void load()}
+          accountType={profile?.account_type}
+          profile={profile}
           ownerId={profile?.id || session.user.id}
-          onImported={() => void load()}
+          listings={mine}
+          onEditListing={(listing) => void editRejected(listing)}
         />
       ) : view === "admin" && isStaff ? (
         <Admin
