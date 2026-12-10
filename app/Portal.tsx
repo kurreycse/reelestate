@@ -69,6 +69,7 @@ const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
 
 type ImportedReelDetails = {
   title: string;
+  editedCaption?: string;
   purpose: "sale" | "rent";
   price: string;
   city: string;
@@ -1209,65 +1210,6 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   );
 }
 
-function PublisherJourney({ onDirect, onEdit, profile, items, instagramConnected, contactPhone, ownerId, onImported }: { onDirect: () => void; onEdit: (listing: Listing) => void; profile: Profile | null; items: Listing[]; instagramConnected: boolean; contactPhone: string; ownerId: string; onImported: () => void }) {
-  const [connected, setConnected] = useState(instagramConnected);
-  const [importerOpen, setImporterOpen] = useState(false);
-  const [savedReels, setSavedReels] = useState<Array<{ instagram_media_id: string; permalink: string; caption: string; username: string | null }>>([]);
-  useEffect(() => {
-    const sync = () => setConnected(Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY)));
-    sync();
-    window.addEventListener("storage", sync);
-    window.addEventListener("message", sync);
-    return () => { window.removeEventListener("storage", sync); window.removeEventListener("message", sync); };
-  }, []);
-  useEffect(() => {
-    if (!profile?.id) return;
-    let active = true;
-    void supabase.from("instagram_reel_drafts").select("instagram_media_id,permalink,caption,username").eq("owner_id", profile.id).order("updated_at", { ascending: false }).then(({ data }) => {
-      if (active) setSavedReels((data || []) as typeof savedReels);
-    });
-    return () => { active = false; };
-  }, [profile?.id]);
-  const savedItems = items.filter((item) => ["draft", "pending_review", "approved", "published"].includes(item.status));
-  const listedMediaIds = new Set(items.map((item) => item.instagram_media_id).filter(Boolean));
-  const unlistedSavedReels = savedReels.filter((reel) => !listedMediaIds.has(reel.instagram_media_id));
-  const savedCount = savedItems.length + unlistedSavedReels.length;
-  return (
-    <section className="workspace onboarding-workspace">
-      <div className="onboarding-layout">
-        <aside className="onboarding-sidebar">
-          <div><span className="onboarding-kicker">GET STARTED</span><h2>Reel import &amp; publishing</h2></div>
-          <ol className="onboarding-steps">
-            <li className="complete"><span><Check size={16}/></span><div><b>Choose a source</b><small>Instagram or device</small></div></li>
-            <li className="complete"><span><Check size={16}/></span><div><b>Add videos</b><small>Import reels or upload files</small></div></li>
-            <li className="current"><span>3</span><div><b>Save as drafts</b><small>Add listing details</small></div></li>
-            <li><span>4</span><div><b>Submit for approval</b><small>Send listings for review</small></div></li>
-          </ol>
-          <div className="onboarding-persistence"><Cloud size={18}/><div><b>Pick up anytime</b><p>Your saved progress stays with your ReelEstate account.</p></div></div>
-        </aside>
-        <div className="onboarding-main">
-          <header className="onboarding-heading"><span className="onboarding-kicker">WELCOME BACK</span><h1>Pick up where you left off</h1><p>Your saved drafts are here when you’re ready, even if you signed out or refreshed.</p></header>
-          {!connected && <div className="onboarding-alert"><span><CircleAlert size={18}/></span><div><b>Instagram isn’t connected</b><p>Your saved drafts are safe. Reconnect Instagram to import more reels.</p></div><button className="secondary" onClick={() => setImporterOpen(true)}><RefreshCw size={17}/> Reconnect Instagram</button></div>}
-          {connected && <div className="onboarding-alert connected"><span><Check size={18}/></span><div><b>Instagram connected{profile?.instagram_id ? ` · @${profile.instagram_id}` : ""}</b><p>Your saved listings load below. Fetch Instagram only when you want to import new reels.</p></div><button className="secondary" onClick={() => setImporterOpen(true)}><RefreshCw size={17}/> Fetch reels</button></div>}
-          <section className="onboarding-saved" id="onboarding-saved-drafts">
-            <header><span className="onboarding-file-icon"><FileText size={20}/></span><div><b>Your saved drafts</b><small>Next step: Review and submit for approval</small></div><span className="onboarding-count"><Check size={13}/>{savedCount} saved</span></header>
-            {savedItems.length || unlistedSavedReels.length ? <>{savedItems.map((listing) => <article key={listing.id}>
-              {listing.poster_url ? <Image src={listing.poster_url} alt="" width={72} height={55} unoptimized/> : <span className="onboarding-thumb"><Video size={20}/></span>}
-              <div><b>{listing.title || "Untitled property"}</b><small>{[listing.locality, listing.city].filter(Boolean).join(", ")}</small></div>
-              <span className={`onboarding-status ${listing.status}`}>{listing.status === "pending_review" ? "Submitted" : listing.status === "published" || listing.status === "approved" ? "Live" : "Draft"}</span>
-              <button type="button" className="onboarding-edit" onClick={() => onEdit(listing)}>Edit</button>
-            </article>)}{unlistedSavedReels.map((reel) => <article key={reel.instagram_media_id}>
-              <span className="onboarding-thumb"><Video size={20}/></span><div><b>{reel.caption || "Instagram reel draft"}</b><small>{reel.username ? `@${reel.username} · ` : ""}Saved reel · details can be added later</small></div><span className="onboarding-status">Draft</span><button type="button" className="onboarding-edit" onClick={() => setImporterOpen(true)}>Open</button>
-            </article>)}</> : <p className="onboarding-empty">No saved drafts yet. Choose a video source to get started.</p>}
-          </section>
-          <footer className="onboarding-footer"><span>You can edit drafts without reconnecting Instagram.</span><div><button className="secondary" onClick={onDirect}><Upload size={16}/> Upload a video</button><button className="primary" onClick={savedCount ? () => document.getElementById("onboarding-saved-drafts")?.scrollIntoView({ behavior: "smooth", block: "center" }) : () => setImporterOpen(true)}>{savedCount ? "Resume drafts" : "Add videos"} <ArrowRight size={18}/></button></div></footer>
-        </div>
-      </div>
-      {importerOpen && <div className="onboarding-import-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setImporterOpen(false); }}><div className="onboarding-import-dialog" role="dialog" aria-modal="true" aria-label="Import Instagram reels"><InstagramReelPicker onClose={() => setImporterOpen(false)} connected={connected} contactPhone={contactPhone} onSaved={onImported} accountType={profile?.account_type} profile={profile} ownerId={ownerId}/></div></div>}
-    </section>
-  );
-}
-
 function PostForm({
   user,
   accountType,
@@ -2145,6 +2087,8 @@ function InstagramReelPicker({
   accountType,
   profile,
   ownerId,
+  listings,
+  onEditListing,
 }: {
   onClose: () => void;
   contactPhone: string;
@@ -2153,7 +2097,12 @@ function InstagramReelPicker({
   accountType?: Profile["account_type"];
   profile?: Profile | null;
   ownerId: string;
+  listings: Listing[];
+  onEditListing: (listing: Listing) => void;
 }) {
+  const [activeStage, setActiveStage] = useState<"Initial" | "Draft" | "Review" | "Live" | "Import History">("Draft");
+  const [isConnected, setIsConnected] = useState(connected);
+  const [lastFetchAt, setLastFetchAt] = useState<Date | null>(null);
   const [reels, setReels] = useState<ImportedInstagramReel[]>([]);
   const [alreadySavedCount, setAlreadySavedCount] = useState(0);
   const [selectedReelIds, setSelectedReelIds] = useState<string[]>([]);
@@ -2210,7 +2159,7 @@ function InstagramReelPicker({
       const databaseDetails = Object.fromEntries((storedDrafts || []).map((draft) => [draft.instagram_media_id, draft.details && typeof draft.details === "object" ? draft.details as ImportedReelDetails : {}]));
       const detailsByReel = Object.fromEntries(drafts.map((reel) => {
         const caption = reel.caption.replace(/\s+/g, " ").trim();
-        const defaults: ImportedReelDetails = { title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel", purpose: "sale", price: "", city: "Raipur", locality: CITY_LOCALITIES.Raipur[0], propertyType: "Apartment", description: `${caption} Property walkthrough imported from Instagram.`.slice(0, 2000), contactPhone };
+        const defaults: ImportedReelDetails = { title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel", editedCaption: caption, purpose: "sale", price: "", city: "Raipur", locality: CITY_LOCALITIES.Raipur[0], propertyType: "Apartment", description: `${caption} Property walkthrough imported from Instagram.`.slice(0, 2000), contactPhone };
         return [reel.id, { ...defaults, ...databaseDetails[reel.id], ...localDetails[reel.id] }];
       }));
       const storedRole = (storedDrafts || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
@@ -2220,6 +2169,7 @@ function InstagramReelPicker({
       setAlreadySavedCount(submitted.length);
       setSelectedReelIds([]);
       setExpandedReelIds([]);
+      setIsConnected(Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY)));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Saved Instagram listings could not be loaded.");
     } finally {
@@ -2325,6 +2275,7 @@ function InstagramReelPicker({
         const caption = reel.caption.replace(/\s+/g, " ").trim();
         const defaults: ImportedReelDetails = {
           title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel",
+          editedCaption: caption,
           purpose: "sale",
           price: "",
           city: "Raipur",
@@ -2339,6 +2290,7 @@ function InstagramReelPicker({
       }));
       setReelDetails(detailsByReel);
       localStorage.setItem(instagramReelDraftStorageKey(), JSON.stringify(detailsByReel));
+      setLastFetchAt(new Date());
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -2353,6 +2305,12 @@ function InstagramReelPicker({
   useEffect(() => {
     void loadStoredReels();
   }, [loadStoredReels]);
+  useEffect(() => {
+    const syncConnection = () => setIsConnected(Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY)));
+    syncConnection();
+    window.addEventListener("storage", syncConnection);
+    return () => window.removeEventListener("storage", syncConnection);
+  }, []);
 
   function connect() {
     setBusy(true);
@@ -2365,7 +2323,7 @@ function InstagramReelPicker({
 
     const clientId = appConfig.instagram.clientId;
     const redirectUri = appConfig.instagram.redirectUri;
-    const authUrl = `https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(appConfig.instagram.scope)}`;
+    const authUrl = `https://www.instagram.com/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(appConfig.instagram.scope)}`;
     window.location.assign(authUrl);
   }
 
@@ -2587,7 +2545,8 @@ function InstagramReelPicker({
         <input type="checkbox" checked={selectedReelIds.includes(reel.id)} disabled={Boolean(reel.listingId)} onChange={(event) => setReelSelected(reel.id, event.target.checked)} aria-label={`Select reel: ${reel.caption || "Instagram reel"}`} />
       </label>
       {reel.media_url ? <video className="instagram-reel-player" controls playsInline preload="none" poster={reel.thumbnail_url} aria-label={`Play reel: ${reel.caption || "Instagram reel"}`}><source src={reel.media_url} /></video> : <div className="instagram-reel-player instagram-reel-placeholder"><Video size={22} /></div>}
-      <p className="instagram-reel-caption">{reel.caption || "Instagram reel"}</p>
+      <div className="studio-caption-block"><div><small>Original Caption</small><p>{reel.caption || "Instagram reel"}</p></div>{details && <label><small>Edited Caption</small><textarea value={details.editedCaption ?? reel.caption} onChange={(event) => updateReelDetails(reel.id, { editedCaption: event.target.value })} rows={2} maxLength={2200}/></label>}</div>
+      <div className="studio-reel-meta"><span>Instagram Media ID <code>{reel.id}</code></span><span>{publishedLabel}</span></div>
       {reel.permalink && !reel.media_url && <a className="instagram-reel-open" href={reel.permalink} target="_blank" rel="noreferrer">Watch original on Instagram</a>}
       <small className={`instagram-reel-source ${reel.isDraft ? "draft" : reel.listingId ? "listed" : "new"}`}>{publishedLabel}</small>
       {fieldErrors.length > 0 && <ul className="instagram-reel-errors" role="alert">{fieldErrors.map((fieldError) => <li key={fieldError}>{fieldError}</li>)}</ul>}
