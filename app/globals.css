@@ -609,6 +609,23 @@ body{font-feature-settings:"ss01" on}
 @media(max-width:900px){.market-search-bar{grid-template-columns:1fr 1.4fr}.market-purpose-tabs{grid-column:1/-1}.market-search-bar label:nth-child(2){border-right:0}}
 @media(max-width:620px){.market-purpose-tabs{gap:22px;margin-bottom:1px;padding:0 4px}.market-purpose-tabs button{padding-bottom:7px;font-size:11px}.marketplace{max-width:none}}
 
+/* Keep Studio search input edges aligned and expose publisher search/share controls. */
+.studio-search{box-sizing:border-box;height:40px;min-height:40px;padding:0 12px;border-radius:8px;overflow:hidden}
+.studio-search input[type="search"]{appearance:none;display:block;flex:1;min-width:0;height:100%;margin:0;padding:0;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:transparent;line-height:1.3}
+.studio-search input[type="search"]::-webkit-search-cancel-button{appearance:none}
+.studio-header-actions{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+.market-search-bar{grid-template-columns:160px minmax(190px,220px) minmax(220px,1fr) 160px auto}
+.market-instagram-search{min-width:0}
+@media(max-width:900px){.market-search-bar{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}.market-instagram-search{grid-column:auto}.market-search-query{grid-column:1/-1}.market-search-submit{grid-column:1/-1}}
+@media(max-width:620px){.market-instagram-search{grid-column:1/-1}.studio-header-actions>*{flex:1 1 auto}}
+.broker-catalogue-search{max-width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;margin:0 0 22px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 7px 22px rgba(50,16,120,.05)}
+.broker-catalogue-search label{height:42px;min-width:0;display:flex;align-items:center;gap:10px;padding:0 12px;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
+.broker-catalogue-search label svg{flex:0 0 auto;width:18px}
+.broker-catalogue-search input[type="search"]{appearance:none;width:100%;min-width:0;height:100%;margin:0;padding:0;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:transparent;color:var(--ink);font:inherit;font-size:14px}
+.broker-catalogue-search button{min-height:42px;padding:0 20px;border:0;border-radius:8px;background:#35127d;color:#fff;font-size:12px;font-weight:800}
+.broker-catalogue-search>a{padding:0 10px;color:var(--ink);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:560px){.broker-catalogue-search{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:8px}.broker-catalogue-search label{grid-column:1/-1;height:40px}.broker-catalogue-search button{min-height:39px}.broker-catalogue-search>a{justify-self:start}}
+
 /* Visible, wrapping multi-select choices for the marketplace search panel. */
 .market-search-query{display:block;min-width:0;padding:0 12px;border-right:1px solid #eee9f5;color:#756c83;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .market-search-query>span{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.market-search-query>span small{color:#968da0;font-size:9px;font-weight:600;letter-spacing:0;text-transform:none;white-space:nowrap}

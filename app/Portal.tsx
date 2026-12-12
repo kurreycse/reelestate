@@ -757,6 +757,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [hasMore, setHasMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [purpose, setPurpose] = useState("sale");
+  const [searchQuery, setSearchQuery] = useState("");
   const [type, setType] = useState("all");
   const [city, setCity] = useState("all");
   const [locality, setLocality] = useState("all");
@@ -835,7 +836,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       const requests = searchPairs
         .filter(({ selectedType }) => !selectedType || type === "all" || type === selectedType)
         .map(({ selectedLocality, selectedType }) => supabase.rpc("get_public_feed", {
-          p_query: null,
+          p_query: searchQuery.trim() || null,
           p_purpose: purpose === "all" ? null : purpose,
           p_property_type: selectedType || (type === "all" ? null : type),
           p_city: city === "all" ? null : city,
@@ -911,12 +912,13 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       locality,
       postedBy,
       purpose,
+      searchQuery,
       selectedSearchOptions,
       type,
     ],
   );
   useEffect(() => {
-    const timer = window.setTimeout(() => void fetchPage(true), 0);
+    const timer = window.setTimeout(() => void fetchPage(true), searchQuery.trim() ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [fetchPage]);
   useEffect(() => {
@@ -935,6 +937,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   }, [city]);
   const clear = () => {
     setPurpose("sale");
+    setSearchQuery("");
     setType("all");
     setCity("all");
     setLocality("all");
@@ -947,6 +950,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   };
   const visibleItems = useMemo(() => items.filter((listing) => {
     if (!isDummyListing(listing)) return true;
+    if (searchQuery.trim()) return false;
     if (purpose !== "all" && listing.purpose !== purpose) return false;
     if (type !== "all" && listing.property_type !== type) return false;
     if (city !== "all" && listing.city !== city) return false;
@@ -967,7 +971,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     if (area === "mid" && (sqft < 1000 || sqft > 2000)) return false;
     if (area === "large" && sqft <= 2000) return false;
     return true;
-  }), [items, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
+  }), [items, searchQuery, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
   const featuredListing = items[0];
   const propertyTypes = [
     { value: "all", label: "All properties" },
@@ -1007,6 +1011,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
             <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent a home</button>
           </div>
           <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label className="market-search-select market-instagram-search"><span>Instagram ID or keyword</span><input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="@username or property" maxLength={120} /></label>
           <div className="market-search-query">
             <span>Locality or property <small>Select all that apply</small></span>
             <div className="market-multiselect-list" role="group" aria-label="Select localities and property types">
@@ -2117,12 +2122,25 @@ function InstagramReelPicker({
   const [busy, setBusy] = useState(true);
   const [loadingSaved, setLoadingSaved] = useState(true);
   const [fetching, setFetching] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveProgress, setSaveProgress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [postedBy, setPostedBy] = useState<"owner" | "broker" | "builder">(accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner");
   const profileInstagramId = profile?.instagram_id || "";
+
+  async function sharePublisherCatalogue() {
+    if (!profile?.public_handle) return;
+    const url = `${window.location.origin}/broker/${profile.public_handle}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      window.prompt("Copy your public listing link", url);
+    }
+  }
 
   const loadStoredReels = useCallback(async () => {
     setLoadingSaved(true);
@@ -2501,13 +2519,14 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
           }, { onConflict: "instagram_media_id" });
           if (draftError) throw new Error(["42501", "23505"].includes(draftError.code || "") ? "This Reel is already saved to another Reelestate account." : "This Reel could not be saved as a draft. Please retry.");
           savedCount += 1;
-          setReels((current) => current.filter((item) => item.id !== reel.id));
+          setReels((current) => current.map((item) => item.id === reel.id ? { ...item, isDraft: true } : item));
           setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
           continue;
         }
+        const listingId = reel.listingId || crypto.randomUUID();
         const { error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
           body: {
-            id: reel.listingId || crypto.randomUUID(),
+            id: listingId,
             status: targetStatus,
             title: details.title.trim(),
             property_type: details.propertyType,
@@ -2550,7 +2569,9 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
         await supabase.from("instagram_reel_drafts").delete().eq("owner_id", ownerId).eq("instagram_media_id", reel.id);
 
         savedCount += 1;
-        setReels((current) => current.filter((item) => item.id !== reel.id));
+        setReels((current) => current.map((item) => item.id === reel.id
+          ? { ...item, listingId, listingStatus: targetStatus, listingDetails: details }
+          : item));
         setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
         try {
           const draftKey = instagramReelDraftStorageKey();
@@ -2568,6 +2589,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
 
     if (savedCount > 0) {
       if (targetStatus === "pending_review") setAlreadySavedCount((current) => current + savedCount);
+      setActiveStage(targetStatus === "pending_review" ? "Review" : "Draft");
       setNotice(targetStatus === "draft"
         ? `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} saved to My Listings as ${savedCount === 1 ? "a draft" : "drafts"}. Submit ${savedCount === 1 ? "it" : "them"} for review whenever you are ready.`
         : `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} submitted. ${savedCount === 1 ? "It is" : "They are"} now in review and will go live after approval.`);
@@ -2638,7 +2660,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
       <section className="studio-content">
         <header className="studio-page-header">
           <div><span className="studio-eyebrow">REEL ESTATE, IN MOTION</span><h1>{activeStage === "Import History" ? "Import History" : `${stageHeading} Reels`}</h1><p>{stageDescription}</p></div>
-          <div className="studio-header-actions"><button className="studio-button-secondary" onClick={onDirect}><Upload size={16}/> Upload video</button><button className="studio-button-primary" onClick={() => void connect()} disabled={loadingSaved || fetching}>{fetching ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {fetching ? "Fetching Reels…" : isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
+          <div className="studio-header-actions">{profile?.public_handle && ["broker", "builder"].includes(profile.account_type || "") && <button className="studio-button-secondary" onClick={() => void sharePublisherCatalogue()}><Share2 size={16}/>{shareCopied ? "Link copied" : "Share listings"}</button>}<button className="studio-button-secondary" onClick={onDirect}><Upload size={16}/> Upload video</button><button className="studio-button-primary" onClick={() => void connect()} disabled={loadingSaved || fetching}>{fetching ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {fetching ? "Fetching Reels…" : isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
         </header>
         <div className={`studio-connection ${isConnected ? "connected" : "disconnected"}`}><span className="studio-connection-dot"/><div><b>{isConnected ? `Connected${profile?.instagram_id ? ` · @${profile.instagram_id}` : " to Instagram"}` : "Instagram not connected"}</b><small>{isConnected ? "Instagram is only contacted when you choose Fetch New Reels." : "Your saved database records remain available. Connect Instagram only when you want to import."}</small></div>{lastFetchAt && <time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(lastFetchAt)}</time>}</div>
         {error && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{error}</div>}
