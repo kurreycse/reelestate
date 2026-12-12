@@ -626,6 +626,14 @@ body{font-feature-settings:"ss01" on}
 .broker-catalogue-search>a{padding:0 10px;color:var(--ink);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:560px){.broker-catalogue-search{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:8px}.broker-catalogue-search label{grid-column:1/-1;height:40px}.broker-catalogue-search button{min-height:39px}.broker-catalogue-search>a{justify-self:start}}
 
+/* Show the complete Instagram embed and preserve portrait video framing. */
+.market-properties .property-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start}
+.market-properties .tile-media{height:auto;aspect-ratio:4/5;background:#17131f}
+.market-properties .tile-media video{object-fit:contain;background:#100e14}
+.market-properties .tile-media:has(.instagram-listing-embed){height:clamp(540px,48vw,700px);min-height:540px;aspect-ratio:auto}
+.market-properties .tile-media .instagram-listing-embed{height:100%;min-height:0}
+@media(max-width:620px){.market-properties .property-grid{grid-template-columns:minmax(0,1fr)}.market-properties .tile-media:has(.instagram-listing-embed){height:560px;min-height:560px}}
+
 /* Visible, wrapping multi-select choices for the marketplace search panel. */
 .market-search-query{display:block;min-width:0;padding:0 12px;border-right:1px solid #eee9f5;color:#756c83;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .market-search-query>span{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.market-search-query>span small{color:#968da0;font-size:9px;font-weight:600;letter-spacing:0;text-transform:none;white-space:nowrap}
