@@ -664,3 +664,92 @@ body{font-feature-settings:"ss01" on}
 .login-otp-button{min-height:53px;border-radius:10px;background:#35127d;font-size:15px;box-shadow:none}.login-otp-button:hover{background:#4a1b96}.login-otp-button>span{font-size:20px}.login-guest{display:inline-flex;align-items:center;gap:8px;margin:0;padding:0;border-radius:0;background:transparent;color:#6b6875;font-size:14px}.login-guest b{color:#35127d;text-decoration:underline;text-underline-offset:2px}
 @media(max-width:1100px){.login-content{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding-inline:32px}.login-header{padding-inline:32px}.login-promo{padding:28px;min-height:640px}.login-showcase{height:300px}.login-card{padding:28px}}
 @media(max-width:760px){.login-screen{width:100%;min-height:100svh}.login-header{height:68px;flex-basis:68px;padding:0 18px}.login-header .login-brand>span{width:36px;height:36px}.login-header .login-brand>b{font-size:20px}.login-header .login-back{font-size:12px;padding:8px 0}.login-content{grid-template-columns:1fr;gap:20px;padding:18px 18px 32px}.login-promo{min-height:0;gap:16px;padding:22px;border-radius:20px}.login-promo-copy h2{margin:12px 0 8px;font-size:32px}.login-promo-copy p{font-size:13px}.login-showcase{height:220px}.login-promo-highlights{gap:7px}.login-promo-highlights>span{padding:7px 9px;font-size:10px}.login-signin-area{height:auto;gap:16px}.login-card{width:100%;padding:23px 20px;border-radius:20px}.login-intro h1{margin:12px 0 7px;font-size:27px}.login-intro p{font-size:13px}.login-card form{margin-top:20px}.login-phone-row{grid-template-columns:90px minmax(0,1fr)}.login-phone-row input{font-size:14px}.login-guest{font-size:12px}}
+
+/* Aawas-inspired responsive listing and property detail surfaces. */
+.marketplace{color:#172c4b;background:#fff}
+.marketplace:before{background:#f3f2fe}
+.marketplace .market-hero{padding-top:24px;padding-bottom:26px}
+.marketplace .market-hero h1,.marketplace .results-head h2,.marketplace .tile-body h2{font-family:var(--font-sans);letter-spacing:-.035em}
+.marketplace .market-search-bar{border-color:#e0e5ef;border-radius:14px;background:#fff;box-shadow:0 8px 28px rgba(24,47,85,.06)}
+.marketplace .market-search-submit{background:#0037b0;border-radius:9px}
+.marketplace .market-purpose-tabs button.selected{border-color:#006a63;color:#006a63}
+.marketplace .market-property-chips button.selected{background:#e7f4f2;border-color:#9accc6;color:#006a63}
+.marketplace .property-tile{border-color:#e1e6ef;border-radius:16px;box-shadow:0 8px 24px rgba(27,45,79,.06)}
+.marketplace .tile-body h2{font-size:22px;line-height:1.18}
+.marketplace .tile-kicker{color:#006a63}
+.marketplace .tile-price{font-family:var(--font-sans);color:#172c4b}
+.marketplace .tile-location{font-size:13px}
+.marketplace .tile-facts span,.marketplace .amenity-pills span{background:#f1f3f8;color:#41516d}
+.marketplace .tile-actions{border-color:#e6eaf1}
+.marketplace .tile-actions a,.marketplace .tile-actions button{border-color:#0037b0;color:#0037b0}
+.marketplace .tile-actions a:last-child,.marketplace .tile-actions button{background:#0037b0;color:#fff}
+.marketplace .tile-details{color:#006a63}
+.marketplace .market-how,.marketplace .market-post-cta{border-color:#e1e6ef}
+.property-page{background:#f8f9fc;color:#172c4b}
+.property-page-header{background:#fff;border-color:#e1e6ef}
+.property-page-header>a:last-child{display:inline-flex;align-items:center;gap:7px;color:#0037b0;text-decoration:none}
+.property-page-header>a:last-child svg{width:17px;height:17px}
+.property-detail-layout{max-width:1320px;grid-template-columns:minmax(0,1fr) minmax(330px,390px);gap:28px;padding-top:30px}
+.property-page-video{height:min(72svh,760px);border-radius:18px;background:#111827}
+.property-page-copy,.property-enquiry-form,.enquiry-success,.trust-detail{border-color:#e1e6ef;border-radius:18px;background:#fff;box-shadow:0 8px 28px rgba(27,45,79,.05)}
+.property-page-copy{padding:clamp(22px,3vw,38px)}
+.property-page-copy h1,.property-page-copy h2,.property-enquiry-form h2,.enquiry-success h2{font-family:var(--font-sans);letter-spacing:-.035em}
+.property-page-copy h1{font-size:clamp(32px,4vw,48px);line-height:1.08}
+.property-page-copy h2{font-size:24px}
+.property-title-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.property-review-badge{display:inline-flex;align-items:center;gap:6px;color:#006a63;font-size:12px;font-weight:750}
+.property-review-badge svg{width:16px;height:16px}
+.property-pill{background:#e7f4f2;color:#006a63}
+.detail-location{color:#66748a}
+.detail-price{color:#172c4b}
+.detail-facts{gap:10px}
+.detail-facts>span{min-height:75px;border:1px solid #e4e8f0;border-radius:12px;background:#fff}
+.detail-facts small{color:#738096}
+.detail-section{margin-top:28px;padding-top:22px;border-top:1px solid #e8ebf1}
+.detail-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.detail-section-heading h2{margin-top:0}
+.detail-section-heading>span{color:#778399;font-size:12px}
+.amenity-pills span{padding:8px 12px;border:1px solid #e4e8f0;border-radius:999px;background:#f7f8fb;color:#43536b;font-size:12px}
+.property-detail-aside{position:sticky;top:22px}
+.property-enquiry-form button,.property-enquiry-form input[type=submit]{background:#0037b0}
+.trust-detail{color:#66748a}
+.trust-detail svg{color:#006a63}
+.property-media-actions{position:absolute;z-index:5;top:14px;right:14px;display:flex;gap:8px}
+.property-media-actions button{width:42px;height:42px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(255,255,255,.94);color:#0037b0;box-shadow:0 3px 12px rgba(0,0,0,.12)}
+.property-media-actions button[aria-pressed=true]{color:#c12c62}
+.property-media-actions svg{width:19px;height:19px}
+.property-mobile-contact-dock{display:none}
+@media(max-width:850px){.property-detail-layout{grid-template-columns:1fr;gap:18px}.property-detail-aside{position:static}.property-page-video{height:min(74svh,720px)}}
+@media(max-width:620px){
+ .marketplace .market-hero{padding:18px 16px 18px}
+ .marketplace .market-hero h1{font-size:32px}
+ .marketplace .market-properties{padding:26px 16px 34px}
+ .marketplace .market-properties .property-grid,.marketplace .market-properties .property-grid.feed-layout{grid-template-columns:minmax(0,1fr);gap:16px}
+ .marketplace .market-properties .tile-media,.marketplace .market-properties .property-grid.feed-layout .tile-media{aspect-ratio:4/5;min-height:0;height:auto}
+ .marketplace .market-properties .tile-media:has(.instagram-listing-embed){height:560px;min-height:560px;aspect-ratio:auto}
+ .marketplace .market-properties .tile-body{padding:16px}
+ .marketplace .market-properties .tile-body h2,.marketplace .market-properties .property-grid.feed-layout .tile-body h2{font-size:20px}
+ .marketplace .market-properties .tile-price{font-size:23px}
+ .marketplace .market-properties .tile-description{display:block;height:auto;min-height:0;font-size:12px}
+ .marketplace .market-properties .tile-details{font-size:12px}
+ .marketplace .market-properties .tile-actions a,.marketplace .market-properties .tile-actions button{min-height:42px;font-size:12px}
+ .property-page-header{height:64px;padding-inline:16px}
+ .property-page-header .logo b{font-size:19px}
+ .property-page-header>a:last-child{font-size:12px}
+ .property-detail-layout{padding:14px 14px 110px;gap:14px}
+ .property-page-video{height:min(72svh,680px);border-radius:14px}
+ .property-page-copy{margin-top:12px;padding:20px 17px;border-radius:16px}
+ .property-page-copy h1{font-size:30px}
+ .property-page-copy h2{font-size:21px}
+ .property-title-meta{align-items:flex-start}
+ .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .detail-facts>span{min-height:68px;padding:10px}
+ .detail-section-heading{align-items:flex-start;flex-direction:column;gap:0}
+ .property-detail-aside{padding-bottom:8px}
+ .property-mobile-contact-dock{position:fixed;z-index:100;inset:auto 0 0;display:flex;gap:10px;padding:11px 14px calc(11px + env(safe-area-inset-bottom));border-top:1px solid #e1e6ef;background:rgba(255,255,255,.96);backdrop-filter:blur(12px)}
+ .property-mobile-contact-dock a{min-height:46px;flex:1;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #0037b0;border-radius:10px;color:#0037b0;font-weight:750;text-decoration:none}
+ .property-mobile-contact-dock a:last-child{background:#0037b0;color:#fff}
+ .property-mobile-contact-dock svg{width:18px;height:18px}
+ .property-media-actions{top:10px;right:10px}
+ .property-media-actions button{width:38px;height:38px}
+}

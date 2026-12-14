@@ -1024,8 +1024,8 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       </div>
       <section className="market-properties" aria-labelledby="property-reels">
       <div className="results-head" id="property-reels">
-        <div><span className="eyebrow">Properties for you</span><h2>Homes worth a closer look.</h2><p className="results-subtitle">Real walkthroughs, reviewed listings, and a better feel before you visit.</p></div>
-        <div className="market-results-meta"><span>{visibleItems.length} {visibleItems.length === 1 ? "listing" : "listings"}</span><span className="newest-label">Newest first</span></div>
+        <div><span className="eyebrow">{city === "all" ? "ReelEstate · Reviewed homes" : `${city} · Chhattisgarh`}</span><h2>{city === "all" ? "Verified homes with video tours" : `Verified homes in ${city}`}</h2><p className="results-subtitle">{visibleItems.length.toLocaleString("en-IN")} reviewed {visibleItems.length === 1 ? "listing" : "listings"} to help you explore before you visit.</p></div>
+        <div className="market-results-meta"><span>{visibleItems.length.toLocaleString("en-IN")} {visibleItems.length === 1 ? "property" : "properties"}</span><span className="newest-label">Newest first</span></div>
       </div>
       <div className="market-property-tools">
         <div className="market-property-chips" aria-label="Quick property type filters">{propertyTypes.map((option) => <button type="button" key={option.value} className={(type === option.value ? "selected" : "")} onClick={() => setType(option.value)}>{option.label}</button>)}</div>
