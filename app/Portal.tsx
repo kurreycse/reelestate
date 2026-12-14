@@ -631,11 +631,11 @@ function PropertyTile({
           role="img"
         /> : listing.instagram_source_url ? <iframe
           className="instagram-listing-embed"
-          src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-          title={`${listing.title} Instagram reel`}
+          src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/?hidecaption=true`}
+          title={`${listing.title} Instagram reel video`}
           loading="lazy"
-          allow="autoplay; encrypted-media; picture-in-picture; web-share"
-          allowFullScreen
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
         /> : <video
           ref={videoRef}
           poster={listing.poster_url}
@@ -671,12 +671,10 @@ function PropertyTile({
           )}
         </button>}
         <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>
-        <span className="video-tag">
-          <Video /> {listing.instagram_source_url ? "Instagram reel" : "Video tour"}
-        </span>
-        <span className="reviewed-tag">
-          <ShieldCheck /> Video checked
-        </span>
+        {!listing.instagram_source_url && <>
+          <span className="video-tag"><Video /> Video tour</span>
+          <span className="reviewed-tag"><ShieldCheck /> Video checked</span>
+        </>}
       </div>
       <div className="tile-body">
         <div className="tile-kicker">
