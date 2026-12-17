@@ -59,8 +59,14 @@ Deno.serve(async (request) => {
     const mediaId = String(input.instagram_media_id || "").trim();
     const sourceUrl = String(input.instagram_source_url || "").trim();
     const accessToken = String(input.instagram_access_token || "").trim();
+    const listingId = String(input.id || "").trim();
+    const requestedVideoPath = String(input.video_path || "").trim();
+    const requestedPosterPath = String(input.poster_path || "").trim();
     if (!/^\d{1,32}$/.test(mediaId) || !accessToken || !uuid.test(String(input.id || ""))) {
       return json({ error: "invalid_instagram_reel" }, 400, origin);
+    }
+    if ((requestedVideoPath && !new RegExp(`^${user.id}/${listingId}\\.(mp4|mov)$`, "i").test(requestedVideoPath)) || (requestedPosterPath && requestedPosterPath !== `${user.id}/${listingId}.jpg`)) {
+      return json({ error: "instagram_video_required" }, 400, origin);
     }
 
     let submittedUrl: URL;
@@ -76,7 +82,7 @@ Deno.serve(async (request) => {
     ) return json({ error: "invalid_instagram_reel" }, 400, origin);
 
     const graphUrl = new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(mediaId)}`);
-    graphUrl.searchParams.set("fields", "id,permalink,media_type,media_product_type");
+    graphUrl.searchParams.set("fields", "id,permalink,media_type,media_product_type,media_url,thumbnail_url");
     graphUrl.searchParams.set("access_token", accessToken);
     const graphResponse = await fetch(graphUrl, { cache: "no-store" });
     const reel = await graphResponse.json() as {
@@ -84,6 +90,8 @@ Deno.serve(async (request) => {
       permalink?: string;
       media_type?: string;
       media_product_type?: string;
+      media_url?: string;
+      thumbnail_url?: string;
       error?: { code?: number; type?: string; message?: string };
     };
     const normalizeUrl = (value: string) => {
@@ -110,6 +118,87 @@ Deno.serve(async (request) => {
       !reel.permalink ||
       normalizeUrl(reel.permalink) !== normalizeUrl(submittedUrl.toString())
     ) return json({ error: "instagram_reel_verification_failed" }, 400, origin);
+
+    const mediaOnly = input.media_only === true;
+    if (mediaOnly) {
+      const { data: existingListing, error: lookupError } = await admin
+        .from("listings")
+        .select("id,owner_id,instagram_media_id")
+        .eq("id", listingId)
+        .eq("owner_id", user.id)
+        .eq("instagram_media_id", mediaId)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!existingListing) return json({ error: "instagram_listing_not_found" }, 404, origin);
+    }
+
+    const mediaHosts = (url: URL) => url.protocol === "https:" && (url.hostname.endsWith(".cdninstagram.com") || url.hostname.endsWith(".fbcdn.net"));
+    if (!reel.media_url) return json({ error: "instagram_video_unavailable" }, 422, origin);
+    const mediaUrl = new URL(reel.media_url);
+    if (!mediaHosts(mediaUrl)) return json({ error: "instagram_video_unavailable" }, 422, origin);
+    const mediaResponse = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+    if (!mediaResponse.ok || !mediaHosts(new URL(mediaResponse.url))) return json({ error: "instagram_video_download_failed" }, 502, origin);
+    const mediaType = (mediaResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    const declaredSize = Number(mediaResponse.headers.get("content-length") || 0);
+    const maxVideoBytes = 100 * 1024 * 1024;
+    if ((!mediaType.startsWith("video/") && mediaType !== "application/octet-stream") || declaredSize > maxVideoBytes) {
+      return json({ error: "instagram_video_format_invalid" }, 422, origin);
+    }
+    const videoBytes = new Uint8Array(await mediaResponse.arrayBuffer());
+    if (!videoBytes.byteLength || videoBytes.byteLength > maxVideoBytes) return json({ error: "instagram_video_size_invalid" }, 422, origin);
+    const videoExtension = mediaType.includes("quicktime") ? "mov" : "mp4";
+    const videoContentType = mediaType.startsWith("video/") ? mediaType : "video/mp4";
+    const videoPath = `${user.id}/${listingId}.${videoExtension}`;
+    const { error: videoUploadError } = await admin.storage.from("property-videos").upload(videoPath, videoBytes, {
+      contentType: videoContentType,
+      upsert: true,
+      cacheControl: "3600",
+    });
+    if (videoUploadError) throw videoUploadError;
+
+    let posterPath: string | null = null;
+    if (reel.thumbnail_url) {
+      try {
+        const thumbnailUrl = new URL(reel.thumbnail_url);
+        if (mediaHosts(thumbnailUrl)) {
+          const thumbnailResponse = await fetch(thumbnailUrl, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+          const thumbnailType = (thumbnailResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+          const thumbnailSize = Number(thumbnailResponse.headers.get("content-length") || 0);
+          if (thumbnailResponse.ok && mediaHosts(new URL(thumbnailResponse.url)) && thumbnailType.startsWith("image/") && thumbnailSize <= 5 * 1024 * 1024) {
+            const thumbnailBytes = new Uint8Array(await thumbnailResponse.arrayBuffer());
+            if (thumbnailBytes.byteLength && thumbnailBytes.byteLength <= 5 * 1024 * 1024) {
+              const path = `${user.id}/${listingId}.jpg`;
+              const { error } = await admin.storage.from("property-posters").upload(path, thumbnailBytes, {
+                contentType: thumbnailType,
+                upsert: true,
+                cacheControl: "3600",
+              });
+              if (!error) posterPath = path;
+            }
+          }
+        }
+      } catch (error) {
+        console.warn("Instagram reel poster could not be stored", error);
+      }
+    }
+
+    const { data: videoAsset } = await admin.storage.from("property-videos").createSignedUrl(videoPath, 300);
+    if (!videoAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
+    if (posterPath) {
+      const { data: posterAsset } = await admin.storage.from("property-posters").createSignedUrl(posterPath, 300);
+      if (!posterAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
+    }
+
+    if (mediaOnly) {
+      const { error: mediaUpdateError } = await admin.from("listings").update({
+        video_path: videoPath,
+        poster_path: posterPath || null,
+        video_duration_seconds: Math.max(1, Number(input.video_duration_seconds) || 1),
+        updated_at: new Date().toISOString(),
+      }).eq("id", listingId).eq("owner_id", user.id);
+      if (mediaUpdateError) throw mediaUpdateError;
+      return json({ accepted: true, listing_id: listingId, media_ready: true, video_path: videoPath, poster_path: posterPath }, 200, origin);
+    }
 
     const title = String(input.title || "").trim();
     const description = String(input.description || "").trim();
@@ -152,9 +241,9 @@ Deno.serve(async (request) => {
       posted_by: postedBy,
       contact_preference: contactPreference,
       price_minor: priceMinor,
-      video_path: null,
-      poster_path: null,
-      video_duration_seconds: 1,
+      video_path: videoPath,
+      poster_path: posterPath || null,
+      video_duration_seconds: Math.max(1, Number(input.video_duration_seconds) || 1),
       instagram_source_url: reel.permalink,
       instagram_media_id: mediaId,
       furnishing_status: null,
@@ -192,6 +281,14 @@ Deno.serve(async (request) => {
       throw saveError;
     }
 
+    const { error: mediaUpdateError } = await admin.from("listings").update({
+      video_path: videoPath,
+      poster_path: posterPath || null,
+      video_duration_seconds: Math.max(1, Number(input.video_duration_seconds) || 1),
+      updated_at: new Date().toISOString(),
+    }).eq("id", listingId).eq("owner_id", user.id);
+    if (mediaUpdateError) throw mediaUpdateError;
+
     if (requestedStatus === "draft") {
       const { error: statusError } = await admin
         .from("listings")
@@ -210,7 +307,7 @@ Deno.serve(async (request) => {
         locality,
       });
     }
-    return json({ accepted: true, listing_id: listingId, status: requestedStatus }, 201, origin);
+    return json({ accepted: true, listing_id: listingId, status: requestedStatus, video_path: videoPath, poster_path: posterPath }, 201, origin);
   } catch (error) {
     const detail = error instanceof Error
       ? error.message

@@ -17,18 +17,18 @@ export default async function PropertyPage({params}:{params:Promise<{id:string}>
   const {id}=await params;const listing=await getListing(id);if(!listing)notFound();const storage=client().storage;const [{data:video},{data:poster}]=await Promise.all([listing.video_path?storage.from("property-videos").createSignedUrl(listing.video_path,1800):Promise.resolve({data:null}),listing.poster_path?storage.from("property-posters").createSignedUrl(listing.poster_path,1800):Promise.resolve({data:null})]);const facts=[listing.bedrooms!=null&&["Bedrooms",`${listing.bedrooms} BHK`],listing.bathrooms!=null&&["Bathrooms",listing.bathrooms],listing.carpet_area_sqft&&["Carpet area",`${listing.carpet_area_sqft.toLocaleString("en-IN")} sq.ft.`],listing.builtup_area_sqft&&["Built-up area",`${listing.builtup_area_sqft.toLocaleString("en-IN")} sq.ft.`],listing.furnishing_status&&["Furnishing",listing.furnishing_status.replaceAll("_"," ")],listing.facing&&["Facing",listing.facing.replaceAll("_"," ")],listing.floor_number!=null&&["Floor",listing.total_floors?`${listing.floor_number} of ${listing.total_floors}`:listing.floor_number],listing.parking_spaces!=null&&["Parking",listing.parking_spaces],listing.property_age_years!=null&&["Property age",`${listing.property_age_years} years`],listing.posted_by&&["Posted by",listing.posted_by]].filter(Boolean) as [string,string|number][];
   return <main className="property-page">
     <header className="property-page-header">
-      <Link className="logo" href="/"><span><Building2/></span><b>Reel<span>Estate</span></b></Link>
-      <Link href="/"><ArrowLeft/> <span>Back to listings</span></Link>
+      <Link className="property-back-link" href="/"><ArrowLeft/> <span>All {listing.city} listings</span><i>/</i><span>{listing.locality} · {listing.title}</span></Link>
+      <Link className="property-header-brand" href="/"><span><Building2/></span><b>Reel<span>Estate</span></b></Link>
     </header>
     <section className="property-detail-layout">
       <div className="property-detail-main">
-        <div className="tracked-property-media"><PropertyEngagement listing={listing} videoUrl={video?.signedUrl} posterUrl={poster?.signedUrl}/><span className="reviewed-video-label"><ShieldCheck/> ReelEstate reviewed</span></div>
+        <div className="tracked-property-media"><PropertyEngagement listing={listing} videoUrl={video?.signedUrl} posterUrl={poster?.signedUrl}/>{(video?.signedUrl||!listing.instagram_source_url)&&<span className="reviewed-video-label"><ShieldCheck/> ReelEstate reviewed</span>}</div>
         <div className="property-page-copy">
           <div className="property-title-meta"><span className="property-pill">{listing.property_type} · For {listing.purpose}</span><span className="property-review-badge"><ShieldCheck/> Video checked</span></div>
           <h1>{listing.title}</h1>
           <p className="detail-location"><MapPin/>{listing.locality}, {listing.city}</p>
           {listing.project_name&&<p className="project-name">{listing.project_name}</p>}
-          <div className="detail-price">{money(listing.price_minor,listing.currency)}{listing.purpose==="rent"&&<small>/ month</small>}</div>
+          <div className="property-detail-price-row"><div className="detail-price">{money(listing.price_minor,listing.currency)}{listing.purpose==="rent"&&<small>/ month</small>}</div><span>Contact listing owner for price details</span></div>
           <div className="detail-facts">{facts.map(([label,value])=><span key={label}><small>{label}</small><b>{value}</b></span>)}</div>
           {listing.amenities&&listing.amenities.length>0&&<section className="detail-section"><div className="detail-section-heading"><h2>Amenities</h2><span>Included with this property</span></div><div className="amenity-pills">{listing.amenities.map(value=><span key={value}>{value}</span>)}</div></section>}
           <section className="detail-section"><h2>About this property</h2><p className="detail-description">{listing.description}</p></section>

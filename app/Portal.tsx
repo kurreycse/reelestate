@@ -25,7 +25,6 @@ import {
   Loader2,
   LockKeyhole,
   LogOut,
-  LayoutGrid,
   List,
   MapPin,
   Menu,
@@ -82,6 +81,7 @@ type ImportedReelDetails = {
 type ImportedInstagramReel = {
   id: string;
   listingId?: string;
+  videoPath?: string | null;
   caption: string;
   media_type: "VIDEO" | "IMAGE" | "CAROUSEL_ALBUM";
   media_url: string;
@@ -563,6 +563,27 @@ function PropertyTile({
   const [shortlisted, setShortlisted] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string>();
   const [videoBusy, setVideoBusy] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const previewIndex = [...listing.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 20;
+  useEffect(() => {
+    if (listing.video_path || !listing.instagram_media_id) return;
+    const token = localStorage.getItem("reelestate-instagram-access-token");
+    if (!token) return;
+    let cancelled = false;
+    void fetch(`/api/instagram/reels?media_id=${encodeURIComponent(listing.instagram_media_id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json() as { data?: Array<{ media_url?: string }>; error?: string };
+        if (!response.ok) throw new Error(body.error || "Unable to retrieve Instagram video.");
+        return body;
+      })
+      .then((body) => {
+        const url = body.data?.[0]?.media_url;
+        if (!cancelled && url) setVideoUrl(url);
+        else if (!cancelled) console.warn("Instagram reel has no direct video URL", listing.instagram_media_id);
+      })
+      .catch((error) => { if (!cancelled) console.warn("Could not retrieve Instagram reel video", error); });
+    return () => { cancelled = true; };
+  }, [listing.instagram_media_id, listing.video_path]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
@@ -581,14 +602,18 @@ function PropertyTile({
     if (isDummyListing(listing)) return;
     const v = videoRef.current;
     if (!v || videoBusy) return;
-    if (!listing.video_path) return;
-    if (!videoUrl) {
+    if (!listing.video_path && !videoUrl) return;
+    if (listing.video_path && !videoUrl) {
       setVideoBusy(true);
-      const { data } = await supabase.storage
+      const { data, error } = await supabase.storage
         .from("property-videos")
         .createSignedUrl(listing.video_path, 1800);
       setVideoBusy(false);
-      if (!data?.signedUrl) return;
+      if (error || !data?.signedUrl) {
+        setVideoError(true);
+        return;
+      }
+      setVideoError(false);
       setVideoUrl(data.signedUrl);
       v.src = data.signedUrl;
     }
@@ -629,20 +654,16 @@ function PropertyTile({
           }}
           aria-label={`${listing.title} property preview`}
           role="img"
-        /> : listing.instagram_source_url ? <iframe
-          className="instagram-listing-embed"
-          src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/?hidecaption=true`}
-          title={`${listing.title} Instagram reel video`}
-          loading="lazy"
-          allow="autoplay; encrypted-media; picture-in-picture"
-          referrerPolicy="strict-origin-when-cross-origin"
-        /> : <video
+        /> : listing.video_path || (listing.instagram_media_id && videoUrl) ? <video
           ref={videoRef}
+          src={!listing.video_path ? videoUrl : undefined}
           poster={listing.poster_url}
           controls={playing}
           playsInline
           preload="none"
           loop
+          onError={() => { setPlaying(false); setVideoError(true); }}
+          onLoadedData={() => setVideoError(false)}
           onPause={() => setPlaying(false)}
           onTimeUpdate={(event) => {
             const video = event.currentTarget;
@@ -655,12 +676,20 @@ function PropertyTile({
               recordEngagement(listing.id, "complete");
             }
           }}
-        />}
-        {!listing.instagram_source_url && <button
+        /> : listing.instagram_source_url ? <div className="instagram-reel-clip"><iframe
+          src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
+          title={`${listing.title} Instagram reel`}
+          allow="autoplay; encrypted-media; picture-in-picture; web-share"
+          allowFullScreen
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+        /></div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
+        {(isDummyListing(listing) || listing.video_path || (listing.instagram_media_id && videoUrl)) && <button
           className={`tile-play${playing ? " is-playing" : ""}`}
           onClick={isDummyListing(listing) ? onDummyAction : toggle}
           disabled={videoBusy}
           aria-label={`${playing ? "Pause" : "Play"} ${listing.title}`}
+          title={videoError ? "Video could not be loaded. Tap to retry." : undefined}
         >
           {videoBusy ? (
             <Loader2 className="spin" />
@@ -670,24 +699,20 @@ function PropertyTile({
             <Play fill="currentColor" />
           )}
         </button>}
-        <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>
-        {!listing.instagram_source_url && <>
+        {videoError && <span className="tile-video-error" role="status">Video unavailable · tap to retry</span>}
+        {!listing.instagram_source_url && <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>}
+        {listing.video_path && <>
           <span className="video-tag"><Video /> Video tour</span>
           <span className="reviewed-tag"><ShieldCheck /> Video checked</span>
         </>}
       </div>
       <div className="tile-body">
         <div className="tile-kicker">
-          <span>
-            {listing.property_type} · For {listing.purpose}
+          <span>{listing.property_type} · For {listing.purpose}</span>
+          <span className="tile-card-tools">
+            <span className="tile-views"><Eye />{listing.view_count || 0}</span>
+            <button onClick={share} aria-label="Share property"><Share2 /></button>
           </span>
-          <span className="tile-views">
-            <Eye />
-            {listing.view_count || 0}
-          </span>
-          <button onClick={share} aria-label="Share property">
-            <Share2 />
-          </button>
         </div>
         <h2>{listing.title}</h2>
         <p className="tile-location">
@@ -765,7 +790,6 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [area, setArea] = useState("all");
   const [furnishing, setFurnishing] = useState("all");
   const [postedBy, setPostedBy] = useState("all");
-  const [layout, setLayout] = useState<"grid" | "feed">("grid");
   const [showAllFilters, setShowAllFilters] = useState(false);
   const [databaseLocalitiesByCity, setDatabaseLocalitiesByCity] = useState<Record<string, string[]>>({});
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
@@ -1162,7 +1186,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
         </div>
       ) : visibleItems.length ? (
         <>
-          <div className={`property-grid${layout === "feed" ? " feed-layout" : ""}`}>
+          <div className="property-grid">
             {visibleItems.map((x) => (
               <PropertyTile
                 key={x.id}
@@ -1454,6 +1478,8 @@ function PostForm({
       posted_by: form.get("posted_by"),
       amenities,
       instagram_source_url: instagramReel?.permalink || null,
+      instagram_media_id: instagramReel?.id || null,
+      instagram_access_token: instagramReel ? localStorage.getItem(INSTAGRAM_TOKEN_KEY) : null,
     };
     const { error } = await supabase.functions.invoke(
       "finalize-property-listing",
@@ -2165,6 +2191,7 @@ function InstagramReelPicker({
       const submitted = savedListings.map((item) => ({
         id: item.instagram_media_id!,
         listingId: item.id,
+        videoPath: item.video_path,
         caption: item.title || "Instagram property reel",
         media_type: "VIDEO" as const,
         media_url: "",
@@ -2251,10 +2278,10 @@ function InstagramReelPicker({
         onSaved();
       }
       const fetched = (json.data || []).map((item) => {
-        const mediaUrl = item.media_url || item.thumbnail_url || "";
+        const mediaUrl = item.media_url || "";
         return {
           id: item.id,
-          listingId: savedMediaIds.has(item.id) ? item.id : undefined,
+          listingId: undefined,
           caption: item.caption || "Imported from Instagram",
           media_type: item.media_type || "VIDEO",
           media_url: mediaUrl,
@@ -2275,7 +2302,41 @@ function InstagramReelPicker({
         isDraft: true,
       }));
       const draftIds = new Set(databaseDrafts.map((draft) => draft.id));
-      const next = [...fetched.filter((reel) => !reel.listingId && !draftIds.has(reel.id)), ...databaseDrafts];
+      const savedListings = ((ownListingsResponse.data || []) as Listing[]).filter((item) => item.instagram_media_id);
+      const fetchedById = new Map(fetched.map((reel) => [reel.id, reel]));
+      let repairedCount = 0;
+      let repairFailedCount = 0;
+      for (const listing of savedListings.filter((item) => !item.video_path)) {
+        const mediaId = listing.instagram_media_id!;
+        const reel = fetchedById.get(mediaId);
+        if (!reel?.media_url) {
+          repairFailedCount += 1;
+          continue;
+        }
+        try {
+          const { data: repaired, error: repairError } = await supabase.functions.invoke("save-instagram-listing", {
+            body: {
+              id: listing.id,
+              instagram_media_id: mediaId,
+              instagram_source_url: listing.instagram_source_url || reel.permalink,
+              instagram_access_token: token,
+              video_duration_seconds: listing.video_duration_seconds || 1,
+              media_only: true,
+            },
+          });
+          if (repairError) throw repairError;
+          listing.video_path = repaired?.video_path || null;
+          listing.poster_path = repaired?.poster_path || null;
+          repairedCount += 1;
+        } catch (repairError) {
+          console.warn("Unable to refresh stored Instagram reel media", mediaId, repairError);
+          repairFailedCount += 1;
+        }
+      }
+      const next = [
+        ...fetched.filter((reel) => !savedMediaIds.has(reel.id) && !draftIds.has(reel.id)),
+        ...databaseDrafts.map((draft) => ({ ...draft, ...fetchedById.get(draft.id), id: draft.id, isDraft: true })),
+      ];
       let savedDetails: Record<string, ImportedReelDetails> = {};
       for (const draft of storedDraftsResponse.data || []) {
         if (draft.details && typeof draft.details === "object") savedDetails[draft.instagram_media_id] = draft.details as ImportedReelDetails;
@@ -2290,13 +2351,15 @@ function InstagramReelPicker({
       }
       const savedPostingRole = (storedDraftsResponse.data || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
       if (savedPostingRole?.postedBy) setPostedBy(savedPostingRole.postedBy as typeof postedBy);
-      const savedListings = ((ownListingsResponse.data || []) as Listing[]).filter((item) => item.instagram_media_id);
       const submitted = savedListings.map((item) => ({
         id: item.instagram_media_id!,
         listingId: item.id,
+        videoPath: item.video_path,
+        media_url: fetchedById.get(item.instagram_media_id!)?.media_url || "",
+        thumbnail_url: fetchedById.get(item.instagram_media_id!)?.thumbnail_url,
+        username: fetchedById.get(item.instagram_media_id!)?.username,
         caption: item.title || "Instagram property reel",
         media_type: "VIDEO" as const,
-        media_url: "",
         permalink: item.instagram_source_url || `https://www.instagram.com/reel/${item.instagram_media_id}/`,
         timestamp: item.created_at,
         listingStatus: item.status,
@@ -2325,7 +2388,9 @@ function InstagramReelPicker({
       localStorage.setItem(instagramReelDraftStorageKey(), JSON.stringify(detailsByReel));
       setLastFetchAt(new Date());
       const foundCount = next.filter((reel) => !("isDraft" in reel && reel.isDraft)).length;
-      if (foundCount === 0) setNotice("Instagram connected successfully, but it returned no new reels. Your saved drafts and listings are still available in their stages.");
+      if (repairedCount) setNotice(`${repairedCount} saved listing ${repairedCount === 1 ? "video is" : "videos are"} now ready to play. ${foundCount} new reels found.`);
+      else if (repairFailedCount) setError(`${repairFailedCount} saved reel ${repairFailedCount === 1 ? "video could not" : "videos could not"} be imported. Reconnect Instagram and fetch reels again.`);
+      else if (foundCount === 0) setNotice("Instagram connected successfully, but it returned no new reels. Your saved drafts and listings are still available in their stages.");
       else setNotice(`${foundCount} new Instagram reels found. Your saved drafts and listings are still available in their stages.`);
     } catch (requestError) {
       setError(
@@ -2522,7 +2587,8 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
           continue;
         }
         const listingId = reel.listingId || crypto.randomUUID();
-        const { error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
+        if (!reel.media_url) throw new Error("Fetch reels again to load this video before submitting it.");
+        const { data: savedListing, error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
           body: {
             id: listingId,
             status: targetStatus,
@@ -2535,8 +2601,6 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
             description: details.description.trim(),
             contact_preference: "both",
             contact_phone: details.contactPhone.trim(),
-            video_path: null,
-            poster_path: null,
             video_duration_seconds: 1,
             furnishing_status: null,
             ownership_type: details.purpose === "sale" ? "freehold" : null,
@@ -2568,7 +2632,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
 
         savedCount += 1;
         setReels((current) => current.map((item) => item.id === reel.id
-          ? { ...item, listingId, listingStatus: targetStatus, listingDetails: details }
+          ? { ...item, listingId, videoPath: savedListing?.video_path || null, listingStatus: targetStatus, listingDetails: details }
           : item));
         setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
         try {
