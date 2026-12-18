@@ -562,6 +562,7 @@ function PropertyTile({
   const [playing, setPlaying] = useState(false);
   const [shortlisted, setShortlisted] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string>();
+  const [loadedVideoListingId, setLoadedVideoListingId] = useState("");
   const [videoBusy, setVideoBusy] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [loadedInstagramEmbedUrl, setLoadedInstagramEmbedUrl] = useState("");
@@ -571,6 +572,9 @@ function PropertyTile({
     listing.instagram_source_url &&
     !listing.video_path &&
     !(listing.instagram_media_id && videoUrl),
+  );
+  const videoPreviewReady = Boolean(
+    listing.poster_url || loadedVideoListingId === listing.id,
   );
   const instagramEmbedLoaded = listing.instagram_source_url === loadedInstagramEmbedUrl;
   const instagramEmbedTimedOut = listing.instagram_source_url === timedOutInstagramEmbedUrl;
@@ -618,7 +622,7 @@ function PropertyTile({
     const v = videoRef.current;
     if (!v || videoBusy) return;
     if (!listing.video_path && !videoUrl) return;
-    if (listing.video_path && !videoUrl) {
+    if (listing.video_path && !videoUrl && !listing.video_url) {
       setVideoBusy(true);
       const { data, error } = await supabase.storage
         .from("property-videos")
@@ -671,14 +675,17 @@ function PropertyTile({
           role="img"
         /> : listing.video_path || (listing.instagram_media_id && videoUrl) ? <video
           ref={videoRef}
-          src={!listing.video_path ? videoUrl : undefined}
+          src={listing.video_path ? listing.video_url || videoUrl : videoUrl}
           poster={listing.poster_url}
           controls={playing}
           playsInline
-          preload="none"
+          preload="metadata"
           loop
           onError={() => { setPlaying(false); setVideoError(true); }}
-          onLoadedData={() => setVideoError(false)}
+          onLoadedData={() => {
+            setVideoError(false);
+            setLoadedVideoListingId(listing.id);
+          }}
           onPause={() => setPlaying(false)}
           onTimeUpdate={(event) => {
             const video = event.currentTarget;
@@ -700,6 +707,13 @@ function PropertyTile({
           referrerPolicy="strict-origin-when-cross-origin"
           onLoad={() => setLoadedInstagramEmbedUrl(listing.instagram_source_url || "")}
         /></div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
+        {!isDummyListing(listing) && listing.video_path && !videoPreviewReady && (
+          <div className="tile-video-placeholder" aria-hidden="true">
+            <Video />
+            <b>Property walkthrough</b>
+            <span>Tap play to preview this video</span>
+          </div>
+        )}
         {showingInstagramEmbed && !instagramEmbedLoaded && (
           <div className="instagram-embed-status" role="status" aria-live="polite">
             {instagramEmbedTimedOut ? (
@@ -928,17 +942,26 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
           counts.map((row) => [row.listing_id, Number(row.view_count)]),
         );
         const withPosters = await Promise.all(
-          page.map(async (item) => ({
-            ...item,
-            view_count: countMap.get(item.id) || 0,
-            poster_url: item.poster_path
-              ? (
-                  await supabase.storage
+          page.map(async (item) => {
+            const [poster, video] = await Promise.all([
+              item.poster_path
+                ? supabase.storage
                     .from("property-posters")
                     .createSignedUrl(item.poster_path, 3600)
-                ).data?.signedUrl
-              : undefined,
-          })),
+                : Promise.resolve({ data: null }),
+              item.video_path
+                ? supabase.storage
+                    .from("property-videos")
+                    .createSignedUrl(item.video_path, 3600)
+                : Promise.resolve({ data: null }),
+            ]);
+            return {
+              ...item,
+              view_count: countMap.get(item.id) || 0,
+              poster_url: poster.data?.signedUrl,
+              video_url: video.data?.signedUrl,
+            };
+          }),
         );
         setItems((current) =>
           reset

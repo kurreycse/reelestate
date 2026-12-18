@@ -133,6 +133,17 @@ test("Instagram reel embeds replace blank loading frames with progress and a fal
   assert.match(styles, /\.instagram-embed-status\{position:absolute;z-index:6;inset:0/);
 });
 
+test("property videos preview before playback instead of showing a black frame", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /createSignedUrl\(item\.video_path, 3600\)/);
+  assert.match(portal, /src=\{listing\.video_path \? listing\.video_url \|\| videoUrl : videoUrl\}/);
+  assert.match(portal, /preload="metadata"/);
+  assert.match(portal, /className="tile-video-placeholder"/);
+  assert.match(portal, /loadedVideoListingId === listing\.id/);
+  assert.match(styles, /\.tile-video-placeholder\{position:absolute;z-index:2;inset:0/);
+});
+
 test("logout clears privileged state and moderation rendering requires staff", () => {
   const portal = read("app/Portal.tsx");
   assert.match(portal, /async function logout\(\)/);

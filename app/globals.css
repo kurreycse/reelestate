@@ -961,3 +961,7 @@ body{font-feature-settings:"ss01" on}
 .instagram-embed-status{position:absolute;z-index:6;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:linear-gradient(145deg,#f7f7fb,#e9eaf4);color:#242938;font-size:13px;font-weight:650;text-align:center}
 .instagram-embed-status svg{width:28px;height:28px;color:#073fbd}
 .instagram-embed-status a{padding:10px 16px;border:1px solid #c5c9de;border-radius:999px;background:#fff;color:#073fbd;font-weight:750;text-decoration:none}
+.tile-video-placeholder{position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:linear-gradient(145deg,#f6f5fb,#e5e8f3);color:#252638;text-align:center;pointer-events:none}
+.tile-video-placeholder svg{width:34px;height:34px;color:#073fbd}
+.tile-video-placeholder b{font-size:14px}
+.tile-video-placeholder span{color:#62677a;font-size:11px}
