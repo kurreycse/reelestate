@@ -564,7 +564,22 @@ function PropertyTile({
   const [videoUrl, setVideoUrl] = useState<string>();
   const [videoBusy, setVideoBusy] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [loadedInstagramEmbedUrl, setLoadedInstagramEmbedUrl] = useState("");
+  const [timedOutInstagramEmbedUrl, setTimedOutInstagramEmbedUrl] = useState("");
   const previewIndex = [...listing.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 20;
+  const showingInstagramEmbed = Boolean(
+    listing.instagram_source_url &&
+    !listing.video_path &&
+    !(listing.instagram_media_id && videoUrl),
+  );
+  const instagramEmbedLoaded = listing.instagram_source_url === loadedInstagramEmbedUrl;
+  const instagramEmbedTimedOut = listing.instagram_source_url === timedOutInstagramEmbedUrl;
+  useEffect(() => {
+    if (!showingInstagramEmbed || !listing.instagram_source_url || instagramEmbedLoaded) return;
+    const sourceUrl = listing.instagram_source_url;
+    const timeout = window.setTimeout(() => setTimedOutInstagramEmbedUrl(sourceUrl), 10000);
+    return () => window.clearTimeout(timeout);
+  }, [instagramEmbedLoaded, listing.instagram_source_url, showingInstagramEmbed]);
   useEffect(() => {
     if (listing.video_path || !listing.instagram_media_id) return;
     const token = localStorage.getItem("reelestate-instagram-access-token");
@@ -683,7 +698,23 @@ function PropertyTile({
           allowFullScreen
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
+          onLoad={() => setLoadedInstagramEmbedUrl(listing.instagram_source_url || "")}
         /></div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
+        {showingInstagramEmbed && !instagramEmbedLoaded && (
+          <div className="instagram-embed-status" role="status" aria-live="polite">
+            {instagramEmbedTimedOut ? (
+              <>
+                <span>This reel is taking longer than expected.</span>
+                <a href={listing.instagram_source_url} target="_blank" rel="noopener noreferrer">Open on Instagram</a>
+              </>
+            ) : (
+              <>
+                <Loader2 className="spin" />
+                <span>Loading Instagram reel…</span>
+              </>
+            )}
+          </div>
+        )}
         {(isDummyListing(listing) || listing.video_path || (listing.instagram_media_id && videoUrl)) && <button
           className={`tile-play${playing ? " is-playing" : ""}`}
           onClick={isDummyListing(listing) ? onDummyAction : toggle}

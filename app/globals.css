@@ -957,3 +957,7 @@ body{font-feature-settings:"ss01" on}
 .market-properties .tile-media .instagram-reel-clip iframe,
 .market-properties .tile-media .instagram-reel-clip iframe{position:absolute;top:-108px;left:50%;width:calc(100% + 170px);height:calc(100% + 390px);min-height:0;transform:translateX(-50%);border:0}
 .property-page-video.has-reel .instagram-reel-clip iframe{position:absolute;top:-108px;left:50%;width:calc(100% + 300px);height:calc(100% + 560px);min-height:0;transform:translateX(-50%);border:0}
+
+.instagram-embed-status{position:absolute;z-index:6;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:linear-gradient(145deg,#f7f7fb,#e9eaf4);color:#242938;font-size:13px;font-weight:650;text-align:center}
+.instagram-embed-status svg{width:28px;height:28px;color:#073fbd}
+.instagram-embed-status a{padding:10px 16px;border:1px solid #c5c9de;border-radius:999px;background:#fff;color:#073fbd;font-weight:750;text-decoration:none}

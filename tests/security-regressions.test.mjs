@@ -119,6 +119,20 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
 });
 
+test("Instagram reel embeds replace blank loading frames with progress and a fallback", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /Loading Instagram reel/);
+  assert.match(portal, /This reel is taking longer than expected/);
+  assert.match(portal, /Open on Instagram/);
+  assert.match(portal, /onLoad=\{\(\) => setLoadedInstagramEmbedUrl/);
+  assert.match(
+    portal,
+    /setTimeout\(\(\) => setTimedOutInstagramEmbedUrl\(sourceUrl\), 10000\)/,
+  );
+  assert.match(styles, /\.instagram-embed-status\{position:absolute;z-index:6;inset:0/);
+});
+
 test("logout clears privileged state and moderation rendering requires staff", () => {
   const portal = read("app/Portal.tsx");
   assert.match(portal, /async function logout\(\)/);
