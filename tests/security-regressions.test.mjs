@@ -141,6 +141,34 @@ test("property videos preview before playback instead of showing a black frame",
   assert.match(styles, /\.tile-video-placeholder\{position:absolute;z-index:2;inset:0/);
 });
 
+test("Studio listing deletion is available with confirmation and media cleanup", () => {
+  const portal = read("app/Portal.tsx");
+  const picker = portal.slice(
+    portal.indexOf("function InstagramReelPicker"),
+    portal.indexOf("function Dashboard"),
+  );
+  const styles = read("app/globals.css");
+  assert.match(picker, /window\.confirm\(`Permanently delete/);
+  assert.match(picker, /supabase\.rpc\("delete_my_listing"/);
+  assert.match(picker, /className="studio-listing-delete"/);
+  assert.match(picker, /setDeletedListingIds/);
+  assert.match(picker, /storage\.from\("property-videos"\)\.remove/);
+  assert.match(picker, /storage\.from\("property-posters"\)\.remove/);
+  assert.match(styles, /\.studio-listing-actions/);
+});
+
+test("portrait listing videos fill side gutters without cropping the video", () => {
+  const portal = read("app/Portal.tsx");
+  const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /className="tile-video-backdrop"/);
+  assert.match(propertyEngagement, /className="property-video-backdrop"/);
+  assert.match(styles, /\.tile-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.property-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.market-properties \.tile-media video\{object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video video\{position:relative;z-index:1;.*object-fit:contain;background:transparent\}/);
+});
+
 test("authenticated sessions remain active for at least ten minutes of inactivity", () => {
   const inactivity = read("lib/auth-inactivity.ts");
   assert.match(inactivity, /AUTH_INACTIVITY_MS = 10 \* 60 \* 1000/);

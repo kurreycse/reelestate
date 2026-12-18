@@ -658,7 +658,13 @@ function PropertyTile({
           }}
           aria-label={`${listing.title} property preview`}
           role="img"
-        /> : listing.video_path || (listing.instagram_media_id && videoUrl) ? <video
+        /> : listing.video_path || (listing.instagram_media_id && videoUrl) ? <>
+          {listing.poster_url && <div
+            className="tile-video-backdrop"
+            aria-hidden="true"
+            style={{ backgroundImage: `url("${listing.poster_url}")` }}
+          />}
+          <video
           ref={videoRef}
           src={listing.video_path ? listing.video_url || videoUrl : videoUrl}
           poster={listing.poster_url}
@@ -683,7 +689,8 @@ function PropertyTile({
               recordEngagement(listing.id, "complete");
             }
           }}
-        /> : listing.instagram_source_url ? <a
+        />
+        </> : listing.instagram_source_url ? <a
           className="instagram-reel-preview"
           href={listing.instagram_source_url}
           target="_blank"
@@ -2166,6 +2173,9 @@ function InstagramReelPicker({
   const [lastFetchAt, setLastFetchAt] = useState<Date | null>(null);
   const [reels, setReels] = useState<ImportedInstagramReel[]>([]);
   const [alreadySavedCount, setAlreadySavedCount] = useState(0);
+  const [deletingListingId, setDeletingListingId] = useState<string | null>(null);
+  const [listingDeleteError, setListingDeleteError] = useState("");
+  const [deletedListingIds, setDeletedListingIds] = useState<Set<string>>(() => new Set());
   const [selectedReelIds, setSelectedReelIds] = useState<string[]>([]);
   const [reelSearch, setReelSearch] = useState("");
   const [reelSort, setReelSort] = useState<"newest" | "oldest">("newest");
@@ -2193,6 +2203,49 @@ function InstagramReelPicker({
       window.setTimeout(() => setShareCopied(false), 2200);
     } catch {
       window.prompt("Copy your public listing link", url);
+    }
+  }
+
+  async function deleteListing(listing: Listing) {
+    if (!window.confirm(`Permanently delete “${listing.title}”? This cannot be undone.`)) return;
+    setDeletingListingId(listing.id);
+    setListingDeleteError("");
+    let deleted = false;
+    try {
+      const { error: deleteError } = await supabase.rpc("delete_my_listing", {
+        p_listing_id: listing.id,
+      });
+      if (deleteError) {
+        console.error("Listing deletion failed", { code: deleteError.code });
+        setListingDeleteError("The listing could not be deleted. Please retry.");
+        return;
+      }
+
+      deleted = true;
+      setDeletedListingIds((current) => new Set([...current, listing.id]));
+      setReels((current) => current.filter((reel) => reel.listingId !== listing.id));
+      onSaved();
+
+      const mediaDeletes = await Promise.all([
+        listing.video_path
+          ? supabase.storage.from("property-videos").remove([listing.video_path])
+          : Promise.resolve({ error: null }),
+        listing.poster_path
+          ? supabase.storage.from("property-posters").remove([listing.poster_path])
+          : Promise.resolve({ error: null }),
+      ]);
+      if (mediaDeletes.some((result) => result.error)) {
+        setListingDeleteError("The listing was deleted, but its stored video or thumbnail could not be removed.");
+      }
+    } catch (error) {
+      console.error("Listing deletion request failed", error);
+      setListingDeleteError(
+        deleted
+          ? "The listing was deleted, but its stored video or thumbnail could not be removed."
+          : "The listing could not be deleted. Please retry.",
+      );
+    } finally {
+      setDeletingListingId(null);
     }
   }
 
@@ -2480,7 +2533,7 @@ function InstagramReelPicker({
 const visibleSelectableReels = activeStage === "Initial" ? visibleReels : activeStage === "Draft" ? visibleDrafts : [];
   const reviewReels = submittedReels.filter((reel) => reel.listingStatus === "pending_review");
   const liveReels = submittedReels.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published");
-  const studioListings = listings.filter((listing) => !listing.instagram_media_id);
+  const studioListings = listings.filter((listing) => !listing.instagram_media_id && !deletedListingIds.has(listing.id));
   const draftListings = studioListings.filter((listing) => listing.status === "draft");
   const reviewListings = studioListings.filter((listing) => listing.status === "pending_review");
   const liveListings = studioListings.filter((listing) => listing.status === "approved" || listing.status === "published");
@@ -2756,6 +2809,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
         </header>
         <div className={`studio-connection ${isConnected ? "connected" : "disconnected"}`}><span className="studio-connection-dot"/><div><b>{isConnected ? `Connected${profile?.instagram_id ? ` · @${profile.instagram_id}` : " to Instagram"}` : "Instagram not connected"}</b><small>{isConnected ? "Instagram is only contacted when you choose Fetch New Reels." : "Your saved database records remain available. Connect Instagram only when you want to import."}</small></div>{lastFetchAt && <time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(lastFetchAt)}</time>}</div>
         {error && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{error}</div>}
+        {listingDeleteError && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{listingDeleteError}</div>}
         {notice && <div className="studio-alert success" role="status"><Check size={16}/>{notice}</div>}
         {saveProgress && <div className="studio-progress" role="status"><Loader2 className="spin" size={16}/>{saveProgress}</div>}
         {activeStage === "Import History" ? <section className="studio-history-panel"><div className="studio-history-heading"><div><h2>Saved Instagram imports</h2><p>These records are loaded from your ReelEstate database. Opening this page does not call Instagram.</p></div><span>{historyReels.length.toLocaleString("en-IN")} records</span></div>{historyReels.length ? <div className="studio-history-table"><div className="studio-history-row header"><span>Original Caption</span><span>Instagram Media ID</span><span>Stage</span><span>Published</span></div>{historyReels.map((reel) => <div className="studio-history-row" key={reel.id}><span>{reel.caption || "Instagram reel"}</span><code>{reel.id}</code><span className={`studio-status ${reel.isDraft ? "draft" : reel.listingStatus === "pending_review" ? "review" : "live"}`}>{reel.isDraft ? "Draft" : reel.listingStatus === "pending_review" ? "Review" : "Live"}</span><time>{reel.timestamp ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(reel.timestamp)) : "—"}</time></div>)}</div> : <div className="studio-empty"><FileText size={24}/><b>No Instagram imports saved yet</b><p>Fetch new reels when you’re ready. Saved records will appear in this history.</p></div>}</section> : <>
@@ -2763,7 +2817,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
           {showSelection && <div className="studio-selection-row"><label><input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)}/>{activeStage === "Initial" ? "Select visible initial reels" : "Select visible drafts"} <small>({visibleSelectableReels.length})</small></label><span>{selectedReels.length.toLocaleString("en-IN")} selected</span>{(isConnected || reels.length > 0) && <label className="studio-posted-by">Posting as<select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}><option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option></select></label>}</div>}
           {loadingSaved ? <div className="studio-empty"><Loader2 className="spin" size={22}/><b>Loading saved records…</b><p>Loading from your ReelEstate database. No Instagram API call was made.</p></div> : <>
             {stageReels.length > 0 && <div className="studio-reel-grid">{stageReels.map(renderReel)}</div>}
-            {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>{listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}<div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div><span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : "live"}`}>{listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : "Live"}</span><button onClick={() => onEditListing(listing)}>Open listing</button></article>)}
+            {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>{listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}<div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div><span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : "live"}`}>{listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : "Live"}</span><div className="studio-listing-actions"><button type="button" onClick={() => onEditListing(listing)}>Open listing</button><button type="button" className="studio-listing-delete" disabled={deletingListingId === listing.id} onClick={() => void deleteListing(listing)} aria-label={`Delete listing: ${listing.title}`}>{deletingListingId === listing.id ? <Loader2 className="spin" size={14}/> : <Trash2 size={14}/>} {deletingListingId === listing.id ? "Deleting…" : "Delete listing"}</button></div></article>)}
             {stageReels.length === 0 && stageListings.length === 0 && <div className="studio-empty"><FileText size={24}/><b>{activeStage === "Initial" ? "No initial reels" : `No ${activeStage.toLowerCase()} reels yet`}</b><p>{activeStage === "Initial" ? isConnected ? "Choose Fetch New Reels when you want to sync your Instagram media." : "Connect Instagram to fetch reels. Your saved drafts and listings stay here." : activeStage === "Draft" ? "Saved reel and property drafts will appear here automatically." : activeStage === "Review" ? "Listings submitted for approval will appear here." : "Approved and published listings will appear here."}</p></div>}
           </>}
           {showSelection && <footer className="studio-action-bar"><div><b>{selectedReels.length ? `${selectedReels.length.toLocaleString("en-IN")} reels selected` : "Select reels to continue"}</b><small>Drafts save to ReelEstate. Required property details are checked when you submit.</small></div><button className="studio-button-secondary" disabled={!selectedReels.length || loadingSaved || fetching || saving} onClick={() => void continueWithSelected("draft")}>{saving ? <Loader2 className="spin" size={16}/> : <Check size={16}/>} Save as Draft</button><button className="studio-button-primary" disabled={!selectedReels.length || loadingSaved || fetching || saving} onClick={() => void continueWithSelected("pending_review")}>{saving ? <Loader2 className="spin" size={16}/> : <Send size={16}/>} Submit for Review</button></footer>}
