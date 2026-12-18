@@ -5,15 +5,17 @@ import test from "node:test";
 const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("WhatsApp phone OTP uses Supabase Auth and sessions are tab-scoped", () => {
+test("WhatsApp phone OTP uses Supabase Auth and sessions persist across tabs", () => {
   const portal = read("app/Portal.tsx");
   const client = read("lib/supabase.ts");
   assert.doesNotMatch(portal, /setError\(error\.message\)/);
   assert.match(client, /persistSession:\s*true/);
-  assert.match(client, /window\.sessionStorage/);
+  assert.match(client, /storage: typeof window !== "undefined" \? window\.localStorage/);
   assert.match(client, /flowType: "pkce"/);
   assert.match(client, /detectSessionInUrl: false/);
-  assert.doesNotMatch(client, /storage:\s*window\.localStorage/);
+  assert.doesNotMatch(client, /window\.sessionStorage/);
+  assert.match(client, /sessionStorage\.getItem\(item\)/);
+  assert.match(client, /localStorage\.setItem\(item, session\)/);
   assert.match(portal, /auth\.signInWithOtp/);
   assert.match(portal, /channel: "sms"/);
   assert.match(portal, /auth\.verifyOtp/);
@@ -154,7 +156,11 @@ test("Studio listing deletion is available with confirmation and media cleanup",
   assert.match(picker, /setDeletedListingIds/);
   assert.match(picker, /storage\.from\("property-videos"\)\.remove/);
   assert.match(picker, /storage\.from\("property-posters"\)\.remove/);
-  assert.match(styles, /\.studio-listing-actions/);
+  assert.match(picker, /linkedListing/);
+  assert.match(picker, /studio-reel-listing-actions/);
+  assert.match(picker, /set_my_listing_availability/);
+  assert.match(picker, /Mark sold out/);
+  assert.match(styles, /\.studio-listing-row>\.studio-listing-actions\{display:flex/);
 });
 
 test("portrait listing videos fill side gutters without cropping the video", () => {
@@ -172,6 +178,8 @@ test("portrait listing videos fill side gutters without cropping the video", () 
 test("authenticated sessions remain active for at least ten minutes of inactivity", () => {
   const inactivity = read("lib/auth-inactivity.ts");
   assert.match(inactivity, /AUTH_INACTIVITY_MS = 10 \* 60 \* 1000/);
+  assert.match(inactivity, /localStorage\.setItem\(LAST_ACTIVITY_KEY/);
+  assert.match(inactivity, /window\.addEventListener\("storage", syncActivity\)/);
 });
 
 test("logout clears privileged state and moderation rendering requires staff", () => {

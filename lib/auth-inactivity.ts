@@ -7,12 +7,12 @@ export function startAuthInactivityTimer(onInactive: () => void | Promise<void>)
   let stopped = false;
 
   const readLastActivity = () => {
-    const stored = Number(sessionStorage.getItem(LAST_ACTIVITY_KEY));
+    const stored = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
     return Number.isFinite(stored) && stored > 0 ? stored : Date.now();
   };
 
   const clearStoredActivity = () => {
-    sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
   };
 
   const expireIfInactive = () => {
@@ -29,13 +29,18 @@ export function startAuthInactivityTimer(onInactive: () => void | Promise<void>)
 
   const recordActivity = () => {
     if (stopped) return;
-    sessionStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
     if (timer !== undefined) window.clearTimeout(timer);
     timer = window.setTimeout(expireIfInactive, AUTH_INACTIVITY_MS);
   };
 
+  const syncActivity = (event: StorageEvent) => {
+    if (event.key === LAST_ACTIVITY_KEY || event.key === null) expireIfInactive();
+  };
+
   const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
   events.forEach((event) => window.addEventListener(event, recordActivity, { passive: true }));
+  window.addEventListener("storage", syncActivity);
   document.addEventListener("visibilitychange", expireIfInactive);
 
   recordActivity();
@@ -44,6 +49,7 @@ export function startAuthInactivityTimer(onInactive: () => void | Promise<void>)
     stopped = true;
     if (timer !== undefined) window.clearTimeout(timer);
     events.forEach((event) => window.removeEventListener(event, recordActivity));
+    window.removeEventListener("storage", syncActivity);
     document.removeEventListener("visibilitychange", expireIfInactive);
     clearStoredActivity();
   };
