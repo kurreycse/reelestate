@@ -115,22 +115,19 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(portal, /set_my_listing_availability/);
   assert.match(portal, /Mark unavailable/);
   assert.match(portal, /Mark available/);
-  assert.match(portal, /listing\.instagram_source_url \? <iframe/);
+  assert.match(portal, /listing\.instagram_source_url \? <a/);
   assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
 });
 
-test("Instagram reel embeds replace blank loading frames with progress and a fallback", () => {
+test("Instagram property cards use a visible preview instead of a black embed frame", () => {
   const portal = read("app/Portal.tsx");
   const styles = read("app/globals.css");
-  assert.match(portal, /Loading Instagram reel/);
-  assert.match(portal, /This reel is taking longer than expected/);
-  assert.match(portal, /Open on Instagram/);
-  assert.match(portal, /onLoad=\{\(\) => setLoadedInstagramEmbedUrl/);
-  assert.match(
-    portal,
-    /setTimeout\(\(\) => setTimedOutInstagramEmbedUrl\(sourceUrl\), 10000\)/,
-  );
-  assert.match(styles, /\.instagram-embed-status\{position:absolute;z-index:6;inset:0/);
+  assert.match(portal, /listing\.instagram_source_url \? <a/);
+  assert.match(portal, /className="instagram-reel-preview"/);
+  assert.match(portal, /href=\{listing\.instagram_source_url\}/);
+  assert.match(portal, /Tap to watch video/);
+  assert.doesNotMatch(portal, /className="instagram-reel-clip"><iframe/);
+  assert.match(styles, /\.instagram-reel-preview\{position:absolute;inset:0/);
 });
 
 test("property videos preview before playback instead of showing a black frame", () => {
@@ -142,6 +139,11 @@ test("property videos preview before playback instead of showing a black frame",
   assert.match(portal, /className="tile-video-placeholder"/);
   assert.match(portal, /loadedVideoListingId === listing\.id/);
   assert.match(styles, /\.tile-video-placeholder\{position:absolute;z-index:2;inset:0/);
+});
+
+test("authenticated sessions remain active for at least ten minutes of inactivity", () => {
+  const inactivity = read("lib/auth-inactivity.ts");
+  assert.match(inactivity, /AUTH_INACTIVITY_MS = 10 \* 60 \* 1000/);
 });
 
 test("logout clears privileged state and moderation rendering requires staff", () => {

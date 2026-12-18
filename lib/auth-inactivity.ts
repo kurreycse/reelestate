@@ -1,4 +1,4 @@
-export const AUTH_INACTIVITY_MS = 5 * 60 * 1000;
+export const AUTH_INACTIVITY_MS = 10 * 60 * 1000;
 
 const LAST_ACTIVITY_KEY = "reelestate-last-auth-activity";
 
