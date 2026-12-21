@@ -1,0 +1,64 @@
+{
+  "name": "projects/1235222979417521891",
+  "projectId": "1235222979417521891",
+  "title": "ReelEstate Complete Experience",
+  "projectUrl": "https://stitch.google.com/projects/1235222979417521891",
+  "screens": {
+    "marketplace-home-mobile": {
+      "id": "node_10687572744673073062",
+      "title": "ReelEstate — Home & Property Discovery",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_10687572744673073062",
+      "width": 390,
+      "height": 844
+    },
+    "marketplace-home-desktop": {
+      "id": "node_11790512059848642869",
+      "title": "ReelEstate — Home & Property Discovery (Desktop)",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_11790512059848642869",
+      "width": 1440,
+      "height": 1000
+    },
+    "property-detail": {
+      "id": "node_11304123345379716853",
+      "title": "ReelEstate — Property Detail & Walkthrough",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_11304123345379716853",
+      "width": 1440,
+      "height": 1000
+    },
+    "owner-studio": {
+      "id": "node_9653648740733176827",
+      "title": "ReelEstate — My Listings (Owner Studio)",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_9653648740733176827",
+      "width": 390,
+      "height": 844
+    },
+    "listing-create-edit": {
+      "id": "node_56231221040185854",
+      "title": "ReelEstate — Post or Edit Listing",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_56231221040185854",
+      "width": 390,
+      "height": 844
+    },
+    "sign-in-onboarding": {
+      "id": "node_16240846839438863838",
+      "title": "ReelEstate — Phone Sign-in & Onboarding",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_16240846839438863838",
+      "width": 390,
+      "height": 844
+    },
+    "broker-catalogue": {
+      "id": "node_7999719663694129831",
+      "title": "ReelEstate — Broker Profile & Catalogue",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_7999719663694129831",
+      "width": 390,
+      "height": 844
+    },
+    "reel-publishing": {
+      "id": "node_5679445641126124698",
+      "title": "ReelEstate — Reel Import & Publish",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_5679445641126124698",
+      "width": 390,
+      "height": 844
+    }
+  }
+}
