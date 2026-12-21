@@ -163,7 +163,7 @@ test("Studio listing deletion is available with confirmation and media cleanup",
   assert.match(styles, /\.studio-listing-row>\.studio-listing-actions\{display:flex/);
 });
 
-test("portrait listing videos fill side gutters without cropping the video", () => {
+test("portrait listing videos stay above blurred gutters and the detail badge stays compact", () => {
   const portal = read("app/Portal.tsx");
   const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
   const styles = read("app/globals.css");
@@ -171,8 +171,9 @@ test("portrait listing videos fill side gutters without cropping the video", () 
   assert.match(propertyEngagement, /className="property-video-backdrop"/);
   assert.match(styles, /\.tile-video-backdrop\{position:absolute;z-index:0/);
   assert.match(styles, /\.property-video-backdrop\{position:absolute;z-index:0/);
-  assert.match(styles, /\.market-properties \.tile-media video\{object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.market-properties \.tile-media video\{position:relative;z-index:1;object-fit:contain;background:transparent\}/);
   assert.match(styles, /\.property-page-video video\{position:relative;z-index:1;.*object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video>\.property-tour-label\{position:absolute;top:16px;right:auto;bottom:auto;left:16px;width:max-content;height:auto/);
 });
 
 test("authenticated sessions remain active for at least ten minutes of inactivity", () => {

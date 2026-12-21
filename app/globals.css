@@ -498,6 +498,7 @@ body{font-feature-settings:"ss01" on}
 
 .tile-video-backdrop{position:absolute;z-index:0;inset:0;background-size:cover;background-position:center;filter:blur(20px) brightness(.68);transform:scale(1.08);pointer-events:none}
 .property-video-backdrop{position:absolute;z-index:0;inset:-20px;background-color:#383342;background-image:linear-gradient(135deg,#d9e2f2,#423956);background-size:cover;background-position:center;filter:blur(20px) brightness(.68);transform:scale(1.06);pointer-events:none}
+.property-page-video>.property-tour-label{position:absolute;top:16px;right:auto;bottom:auto;left:16px;width:max-content;height:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;background:var(--detail-blue);color:#fff;font-size:12px;font-weight:700;white-space:nowrap}
 .property-tour-label,.property-page-video .property-media-actions,.property-page-video .property-media-caption{z-index:2}
 .studio-listing-row>.studio-listing-actions{display:flex;flex:0 0 auto;align-items:center;gap:7px;min-width:0}
 .studio-listing-actions>button,.studio-reel-listing-actions>button{min-height:32px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 9px;border:1px solid var(--studio-outline);border-radius:4px;background:#fff;color:var(--studio-primary);font-size:10px;font-weight:650;white-space:nowrap}
@@ -629,7 +630,7 @@ body{font-feature-settings:"ss01" on}
 /* Show the complete Instagram embed and preserve portrait video framing. */
 .market-properties .property-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start}
 .market-properties .tile-media{height:auto;aspect-ratio:4/5;background:linear-gradient(135deg,#d9e2f2,#423956)}
-.market-properties .tile-media video{object-fit:contain;background:transparent}
+.market-properties .tile-media video{position:relative;z-index:1;object-fit:contain;background:transparent}
 
 /* Visible, wrapping multi-select choices for the marketplace search panel. */
 .market-search-query{display:block;min-width:0;padding:0 12px;border-right:1px solid #eee9f5;color:#756c83;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
