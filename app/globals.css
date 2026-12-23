@@ -972,14 +972,10 @@ body{font-feature-settings:"ss01" on}
 .market-properties .tile-media .instagram-reel-clip iframe{position:absolute;top:-108px;left:50%;width:calc(100% + 170px);height:calc(100% + 390px);min-height:0;transform:translateX(-50%);border:0}
 .property-page-video.has-reel .instagram-reel-clip iframe{position:absolute;top:-108px;left:50%;width:calc(100% + 300px);height:calc(100% + 560px);min-height:0;transform:translateX(-50%);border:0}
 
-.instagram-reel-preview{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,#302657,#171523);background-position:center;background-size:cover;color:#fff;text-decoration:none}
-.instagram-reel-preview:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#12111fbd,transparent 58%,#12111f24)}
-.instagram-reel-preview-play{position:relative;display:grid;width:52px;height:52px;place-items:center;border:1px solid #ffffffb8;border-radius:50%;background:#15131f78;backdrop-filter:blur(8px)}
-.instagram-reel-preview-play svg{width:20px;height:20px}
-.instagram-reel-preview-caption{position:absolute;right:16px;bottom:16px;left:16px;display:grid;grid-template-columns:24px 1fr;align-items:center;gap:2px 9px;text-shadow:0 1px 8px #0008}
-.instagram-reel-preview-caption svg{grid-row:span 2;width:22px;height:22px}
-.instagram-reel-preview-caption b{font-size:13px}
-.instagram-reel-preview-caption small{color:#e2deee;font-size:10px}
+.market-properties .tile-media .instagram-reel-card-preview iframe{pointer-events:none}
+.instagram-reel-card-link{position:absolute;z-index:3;inset:0;display:block}
+.instagram-reel-card-link span{position:absolute;bottom:16px;left:50%;padding:8px 14px;transform:translateX(-50%);border-radius:999px;background:#35127d;color:#fff;font-size:11px;font-weight:750;white-space:nowrap}
+.instagram-reel-card-link:focus-visible{outline:3px solid #fff;outline-offset:-5px}
 .tile-video-placeholder{position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:linear-gradient(145deg,#f6f5fb,#e5e8f3);color:#252638;text-align:center;pointer-events:none}
 .tile-video-placeholder svg{width:34px;height:34px;color:#073fbd}
 .tile-video-placeholder b{font-size:14px}

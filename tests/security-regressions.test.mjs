@@ -123,15 +123,15 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
 });
 
-test("Instagram property cards use a visible preview instead of a black embed frame", () => {
+test("Instagram property cards show a lazy-loaded official Reel preview", () => {
   const portal = read("app/Portal.tsx");
   const styles = read("app/globals.css");
-  assert.match(portal, /listing\.instagram_source_url \? <a/);
-  assert.match(portal, /className="instagram-reel-preview"/);
+  assert.match(portal, /listing\.instagram_source_url \? <div className="instagram-reel-clip instagram-reel-card-preview">/);
+  assert.match(portal, /src=\{`\$\{listing\.instagram_source_url\.replace\(\/\\\/\+\$\/, ""\)\}\/embed\/`\}/);
+  assert.match(portal, /loading="lazy"/);
   assert.match(portal, /href=\{`\/property\/\$\{listing\.id\}`\}/);
-  assert.match(portal, /Open listing to watch Reel/);
-  assert.doesNotMatch(portal, /className="instagram-reel-clip"><iframe/);
-  assert.match(styles, /\.instagram-reel-preview\{position:absolute;inset:0/);
+  assert.match(portal, /className="instagram-reel-card-link"/);
+  assert.match(styles, /\.market-properties \.tile-media \.instagram-reel-card-preview iframe\{pointer-events:none\}/);
 });
 
 test("owners can submit public Reel URLs without uploading video", () => {

@@ -707,19 +707,24 @@ function PropertyTile({
             }
           }}
         />
-        </> : listing.instagram_source_url ? <a
-          className="instagram-reel-preview"
-          href={`/property/${listing.id}`}
-          aria-label={`Open ${listing.title} to watch its Instagram Reel`}
-          style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")` } : undefined}
-        >
-          <span className="instagram-reel-preview-play"><Play fill="currentColor" /></span>
-          <span className="instagram-reel-preview-caption">
-            <Video />
-            <b>Instagram property reel</b>
-            <small>Open listing to watch Reel</small>
-          </span>
-        </a> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
+        </> : listing.instagram_source_url ? <div className="instagram-reel-clip instagram-reel-card-preview">
+          <iframe
+            src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
+            title={`${listing.title} Instagram Reel preview`}
+            allow="encrypted-media; picture-in-picture; web-share"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+          <a
+            className="instagram-reel-card-link"
+            href={`/property/${listing.id}`}
+            aria-label={`Open ${listing.title} listing`}
+          >
+            <span>Open listing</span>
+          </a>
+        </div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
         {!isDummyListing(listing) && listing.video_path && !videoPreviewReady && (
           <div className="tile-video-placeholder" aria-hidden="true">
             <Video />
