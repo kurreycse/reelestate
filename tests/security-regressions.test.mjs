@@ -370,6 +370,13 @@ test("rejected listings can be securely edited and resubmitted", () => {
   assert.match(migration, /rejection_category=null,rejection_note=null/);
 });
 
+test("admin review queue refreshes and reconciles resubmitted listings", () => {
+  const portal = read("app/Portal.tsx");
+  assert.match(portal, /items\.find\(\(item\) => item\.id === current\?\.id\) \|\| items\[0\] \|\| null/);
+  assert.match(portal, /aria-label="Refresh review queue"/);
+  assert.match(portal, /window\.setInterval\(\(\) => void load\(\), 15_000\)/);
+});
+
 test("listing submission and moderation use audited notification templates", () => {
   const portal = read("app/Portal.tsx");
   const finalizer = read(

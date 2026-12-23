@@ -3474,6 +3474,11 @@ function Admin({
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [queueSearch, setQueueSearch] = useState("");
   const [confirmReject, setConfirmReject] = useState(false);
+  useEffect(() => {
+    setSelected((current) =>
+      items.find((item) => item.id === current?.id) || items[0] || null,
+    );
+  }, [items]);
   const filteredQueue = items.filter((item) =>
     `${item.title} ${item.locality} ${item.city} ${item.property_type}`
       .toLowerCase()
@@ -3551,6 +3556,9 @@ function Admin({
               <Search />
               <input aria-label="Search review queue" placeholder="Search listings" value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} />
             </label>
+            <button type="button" className="queue-refresh" onClick={onDecision} aria-label="Refresh review queue">
+              <RefreshCw /> Refresh
+            </button>
           </div>
           {filteredQueue.map((x) => (
             <button
@@ -3829,6 +3837,12 @@ export default function Portal() {
   const isStaff = Boolean(
     session && profile && ["moderator", "admin"].includes(profile.role),
   );
+  useEffect(() => {
+    if (view !== "admin" || !isStaff) return;
+    void load();
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [view, isStaff, load]);
   const nav = [
     { id: "feed" as View, label: "Discover", icon: Home },
     { id: "post" as View, label: "Post for free", icon: Plus },
