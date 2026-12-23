@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const url = new URL("https://graph.instagram.com/v20.0/me/media");
+    const requestedMediaId = request.nextUrl.searchParams.get("media_id")?.trim();
+    const baseUrl = requestedMediaId
+      ? `https://graph.instagram.com/v20.0/${encodeURIComponent(requestedMediaId)}`
+      : "https://graph.instagram.com/v20.0/me/media";
+    const url = new URL(baseUrl);
     url.searchParams.set(
       "fields",
       "id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,username,timestamp,children{media_url,thumbnail_url}",
@@ -28,6 +32,16 @@ export async function GET(request: NextRequest) {
     });
 
     const data = (await response.json()) as {
+      id?: string;
+      caption?: string;
+      media_type?: string;
+      media_url?: string;
+      permalink?: string;
+      thumbnail_url?: string;
+      username?: string;
+      timestamp?: string;
+      media_product_type?: string;
+      children?: { data?: Array<{ media_url?: string; thumbnail_url?: string }> };
       data?: Array<{
         id?: string;
         caption?: string;
@@ -44,6 +58,18 @@ export async function GET(request: NextRequest) {
     };
 
     if (!response.ok || !data.data) {
+      if (requestedMediaId && response.ok && data.id) {
+        if (data.media_product_type !== "REELS" || data.media_type !== "VIDEO") {
+          return NextResponse.json({ error: "The requested Instagram media is not a video reel." }, { status: 422 });
+        }
+        return NextResponse.json({
+          data: [{
+            ...data,
+            media_url: data.media_url || data.children?.data?.[0]?.media_url || "",
+            thumbnail_url: data.thumbnail_url || data.children?.data?.[0]?.thumbnail_url || "",
+          }],
+        }, { headers: { "Cache-Control": "no-store" } });
+      }
       return NextResponse.json(
         {
           error: data.error?.message || "Unable to fetch Instagram reels.",
@@ -61,7 +87,7 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ data: normalized });
+    return NextResponse.json({ data: normalized }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unable to fetch Instagram reels." },

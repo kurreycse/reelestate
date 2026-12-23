@@ -3,23 +3,21 @@ import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 
-// Remove tokens created by older releases that persisted Supabase sessions in
-// localStorage. Authentication is now tab-scoped in sessionStorage instead.
 if (typeof window !== "undefined") {
-  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
-    const item = localStorage.key(index);
-    if (item?.startsWith("sb-") && item.endsWith("-auth-token")) localStorage.removeItem(item);
+  for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+    const item = sessionStorage.key(index);
+    if (!item?.startsWith("sb-") || !item.endsWith("-auth-token")) continue;
+    const session = sessionStorage.getItem(item);
+    if (session && !localStorage.getItem(item)) localStorage.setItem(item, session);
+    sessionStorage.removeItem(item);
   }
 }
 
 export const isSupabaseConfigured = Boolean(url && key);
 export const supabase = createClient(url || "https://placeholder.supabase.co", key || "placeholder", {
-  // Preserve login across refreshes without retaining tokens after the tab is
-  // closed. A future server-rendered auth migration can move this to HttpOnly
-  // cookies; sessionStorage is the safest usable option for this client-only UI.
   auth: {
     persistSession: true,
-    storage: typeof window !== "undefined" ? window.sessionStorage : undefined,
+    storage: typeof window !== "undefined" ? window.localStorage : undefined,
     autoRefreshToken: true,
     flowType: "pkce",
     detectSessionInUrl: false,

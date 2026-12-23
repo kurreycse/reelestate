@@ -5,15 +5,19 @@ import test from "node:test";
 const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("WhatsApp phone OTP uses Supabase Auth and sessions are tab-scoped", () => {
+test("WhatsApp phone OTP sessions persist and refresh without forced idle logout", () => {
   const portal = read("app/Portal.tsx");
   const client = read("lib/supabase.ts");
   assert.doesNotMatch(portal, /setError\(error\.message\)/);
   assert.match(client, /persistSession:\s*true/);
-  assert.match(client, /window\.sessionStorage/);
+  assert.match(client, /storage: typeof window !== "undefined" \? window\.localStorage/);
+  assert.match(client, /autoRefreshToken:\s*true/);
   assert.match(client, /flowType: "pkce"/);
   assert.match(client, /detectSessionInUrl: false/);
-  assert.doesNotMatch(client, /storage:\s*window\.localStorage/);
+  assert.doesNotMatch(client, /window\.sessionStorage/);
+  assert.match(client, /sessionStorage\.getItem\(item\)/);
+  assert.match(client, /localStorage\.setItem\(item, session\)/);
+  assert.doesNotMatch(portal, /startAuthInactivityTimer|AUTH_INACTIVITY_MS/);
   assert.match(portal, /auth\.signInWithOtp/);
   assert.match(portal, /channel: "sms"/);
   assert.match(portal, /auth\.verifyOtp/);
@@ -115,8 +119,63 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(portal, /set_my_listing_availability/);
   assert.match(portal, /Mark unavailable/);
   assert.match(portal, /Mark available/);
-  assert.match(portal, /listing\.instagram_source_url \? <iframe/);
+  assert.match(portal, /listing\.instagram_source_url \? <a/);
   assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
+});
+
+test("Instagram property cards use a visible preview instead of a black embed frame", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /listing\.instagram_source_url \? <a/);
+  assert.match(portal, /className="instagram-reel-preview"/);
+  assert.match(portal, /href=\{listing\.instagram_source_url\}/);
+  assert.match(portal, /Tap to watch video/);
+  assert.doesNotMatch(portal, /className="instagram-reel-clip"><iframe/);
+  assert.match(styles, /\.instagram-reel-preview\{position:absolute;inset:0/);
+});
+
+test("property videos preview before playback instead of showing a black frame", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /createSignedUrl\(item\.video_path, 3600\)/);
+  assert.match(portal, /src=\{listing\.video_path \? listing\.video_url \|\| videoUrl : videoUrl\}/);
+  assert.match(portal, /preload="metadata"/);
+  assert.match(portal, /className="tile-video-placeholder"/);
+  assert.match(portal, /loadedVideoListingId === listing\.id/);
+  assert.match(styles, /\.tile-video-placeholder\{position:absolute;z-index:2;inset:0/);
+});
+
+test("Studio listing deletion is available with confirmation and media cleanup", () => {
+  const portal = read("app/Portal.tsx");
+  const picker = portal.slice(
+    portal.indexOf("function InstagramReelPicker"),
+    portal.indexOf("function Dashboard"),
+  );
+  const styles = read("app/globals.css");
+  assert.match(picker, /window\.confirm\(`Permanently delete/);
+  assert.match(picker, /supabase\.rpc\("delete_my_listing"/);
+  assert.match(picker, /className="studio-listing-delete"/);
+  assert.match(picker, /setDeletedListingIds/);
+  assert.match(picker, /storage\.from\("property-videos"\)\.remove/);
+  assert.match(picker, /storage\.from\("property-posters"\)\.remove/);
+  assert.match(picker, /linkedListing/);
+  assert.match(picker, /studio-reel-listing-actions/);
+  assert.match(picker, /set_my_listing_availability/);
+  assert.match(picker, /Mark sold out/);
+  assert.match(styles, /\.studio-listing-row>\.studio-listing-actions\{display:flex/);
+});
+
+test("portrait listing videos stay above blurred gutters and the detail badge stays compact", () => {
+  const portal = read("app/Portal.tsx");
+  const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /className="tile-video-backdrop"/);
+  assert.match(propertyEngagement, /className="property-video-backdrop"/);
+  assert.match(styles, /\.tile-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.property-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.market-properties \.tile-media video\{position:relative;z-index:1;object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video video\{position:relative;z-index:1;.*object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video>\.property-tour-label\{position:absolute;top:16px;right:auto;bottom:auto;left:16px;width:max-content;height:auto/);
 });
 
 test("logout clears privileged state and moderation rendering requires staff", () => {
@@ -129,6 +188,10 @@ test("logout clears privileged state and moderation rendering requires staff", (
   assert.doesNotMatch(
     portal,
     /onClick=\{\(\) => supabase\.auth\.signOut\(\)\}/,
+  );
+  assert.match(
+    portal,
+    /async function logout\(\)[\s\S]*await supabase\.auth\.signOut\(\)/,
   );
 });
 
