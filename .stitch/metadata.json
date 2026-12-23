@@ -3,6 +3,7 @@
   "projectId": "1235222979417521891",
   "title": "ReelEstate Complete Experience",
   "projectUrl": "https://stitch.google.com/projects/1235222979417521891",
+  "lastSyncTime": "2026-12-23T18:06:44Z",
   "screens": {
     "marketplace-home-mobile": {
       "id": "node_10687572744673073062",
@@ -57,6 +58,27 @@
       "id": "node_5679445641126124698",
       "title": "ReelEstate — Reel Import & Publish",
       "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_5679445641126124698",
+      "width": 390,
+      "height": 844
+    },
+    "primary-flow-states": {
+      "id": "node_8785478547063402359",
+      "title": "ReelEstate — State Gallery",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_8785478547063402359",
+      "width": 1440,
+      "height": 1000
+    },
+    "end-to-end-publishing-desktop": {
+      "id": "node_13008716369361406191",
+      "title": "ReelEstate — End-to-End Publishing (Desktop)",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_13008716369361406191",
+      "width": 1440,
+      "height": 1000
+    },
+    "end-to-end-publishing-mobile": {
+      "id": "node_3924666439165387963",
+      "title": "ReelEstate — End-to-End Publishing (Mobile)",
+      "screenUrl": "https://stitch.google.com/projects/1235222979417521891/nodes/node_3924666439165387963",
       "width": 390,
       "height": 844
     }

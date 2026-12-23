@@ -11,6 +11,15 @@ const readU32=(data:Uint8Array,offset:number)=>new DataView(data.buffer,data.byt
 const readU64=(data:Uint8Array,offset:number)=>Number(new DataView(data.buffer,data.byteOffset,data.byteLength).getBigUint64(offset));
 const ascii=(data:Uint8Array)=>new TextDecoder("latin1").decode(data);
 
+function canonicalInstagramSourceUrl(value:string){
+  try{
+    const source=new URL(value);
+    const match=source.pathname.replace(/\/+$/,"").match(/^\/(reel|reels|p)\/([A-Za-z0-9_-]+)$/);
+    if(source.protocol!=="https:"||!["instagram.com","www.instagram.com"].includes(source.hostname)||source.username||source.password||source.port||!match||value.length>2048)return null;
+    return `https://www.instagram.com/${match[1]}/${match[2]}/`;
+  }catch{return null}
+}
+
 function mediaDuration(chunks:Uint8Array[]){
   for(const data of chunks){const text=ascii(data);const marker=text.indexOf("mvhd");if(marker<0)continue;try{const version=data[marker+4];const timescale=readU32(data,marker+(version===1?24:16));const duration=version===1?readU64(data,marker+28):readU32(data,marker+20);if(timescale>0)return duration/timescale;}catch{/* malformed box */}}
   return 0;
@@ -44,12 +53,45 @@ Deno.serve(async request=>{
     const url=Deno.env.get("SUPABASE_URL");const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!url||!key)return json({error:"server_not_configured"},500,origin);const admin=createClient(url,key,{auth:{persistSession:false}});
     const {data:{user},error:userError}=await admin.auth.getUser(token);if(userError||!user)return json({error:"authentication_required"},401,origin);
     const {data:profile}=await admin.from("profiles").select("is_active").eq("id",user.id).maybeSingle();if(!profile?.is_active)return json({error:"account_inactive"},403,origin);
-    const id=String(data.id||"");const videoPath=String(data.video_path||"");const posterPath=String(data.poster_path||"");const instagramSourceUrl=String(data.instagram_source_url||"").trim();const instagramMediaId=String(data.instagram_media_id||"").trim();if(!uuid.test(id))return json({error:"invalid_media_path"},400,origin);if(instagramSourceUrl){try{const source=new URL(instagramSourceUrl);if(source.protocol!=="https:"||!['instagram.com','www.instagram.com'].includes(source.hostname)||!/^\/(reel|reels|p)\/[A-Za-z0-9_-]+\/?$/.test(source.pathname)||!/^\d{1,32}$/.test(instagramMediaId)||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||(posterPath&&posterPath!==`${user.id}/${id}.jpg`))return json({error:"invalid_instagram_source_url"},400,origin)}catch{return json({error:"invalid_instagram_source_url"},400,origin)}}else if(!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`)return json({error:"invalid_media_path"},400,origin);const {data:existing}=await admin.from("listings").select("owner_id,status").eq("id",id).maybeSingle();if(existing&&(existing.owner_id!==user.id||existing.status!=="rejected"))return json({error:"resubmission_not_allowed"},409,origin);
+    const id=String(data.id||"");
+    const videoPath=String(data.video_path||"");
+    const posterPath=String(data.poster_path||"");
+    let instagramSourceUrl=String(data.instagram_source_url||"").trim();
+    const instagramMediaId=String(data.instagram_media_id||"").trim();
+    if(!uuid.test(id))return json({error:"invalid_media_path"},400,origin);
+    if(instagramSourceUrl){
+      const canonicalUrl=canonicalInstagramSourceUrl(instagramSourceUrl);
+      if(!canonicalUrl)return json({error:"invalid_instagram_source_url"},400,origin);
+      instagramSourceUrl=canonicalUrl;
+      data.instagram_source_url=canonicalUrl;
+      if(videoPath){
+        if(!/^\d{1,32}$/.test(instagramMediaId)||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||(posterPath&&posterPath!==`${user.id}/${id}.jpg`))return json({error:"invalid_instagram_source_url"},400,origin);
+      }else if(!/^https:\/\/www\.instagram\.com\/(?:reel|reels)\//.test(instagramSourceUrl)||instagramMediaId||posterPath){
+        return json({error:"invalid_instagram_source_url"},400,origin);
+      }
+    }else if(!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`){
+      return json({error:"invalid_media_path"},400,origin);
+    }
+    const {data:existing}=await admin.from("listings").select("owner_id,status").eq("id",id).maybeSingle();
+    if(existing&&(existing.owner_id!==user.id||existing.status!=="rejected"))return json({error:"resubmission_not_allowed"},409,origin);
     const requestedStatus=String(data.status||"pending_review");if(!["draft","pending_review"].includes(requestedStatus))return json({error:"invalid_listing_status"},400,origin);const title=String(data.title||"").trim(),description=String(data.description||"").trim(),city=String(data.city||"").trim(),locality=String(data.locality||"").trim(),phone=String(data.contact_phone||"").trim();const purpose=String(data.purpose||"");const propertyType=String(data.property_type||"");const preference=String(data.contact_preference||"");const postedBy=String(data.posted_by||"");
     if(title.length<5||title.length>120||description.length<20||description.length>2000||city.length<2||city.length>100||locality.length<2||locality.length>150||phone.length<8||phone.length>20||!["sale","rent"].includes(purpose)||!["Apartment","Villa","Independent house","Plot","Commercial"].includes(propertyType)||!["call","whatsapp","both"].includes(preference)||!["owner","broker","builder"].includes(postedBy)||!Number.isSafeInteger(Number(data.price_minor))||Number(data.price_minor)<=0)return json({error:"invalid_listing_details"},400,origin);
-    if(instagramSourceUrl){const instagramToken=String(data.instagram_access_token||"");if(!instagramToken)return json({error:"instagram_authentication_required"},401,origin);const verifyUrl=new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(instagramMediaId)}`);verifyUrl.searchParams.set("fields","id,permalink,media_type,media_product_type");verifyUrl.searchParams.set("access_token",instagramToken);const verifyResponse=await fetch(verifyUrl,{cache:"no-store"});const verifiedMedia=await verifyResponse.json() as {id?:string;permalink?:string;media_type?:string;media_product_type?:string};const normalize=(value:string)=>{const parsed=new URL(value);const path=parsed.pathname.endsWith("/")?parsed.pathname.slice(0,-1):parsed.pathname;return `${parsed.origin}${path}`};if(!verifyResponse.ok||verifiedMedia.id!==instagramMediaId||verifiedMedia.media_type!=="VIDEO"||verifiedMedia.media_product_type!=="REELS"||!verifiedMedia.permalink||normalize(verifiedMedia.permalink)!==normalize(instagramSourceUrl))return json({error:"invalid_instagram_source_url"},400,origin);delete data.instagram_access_token;}
+    if(instagramSourceUrl&&videoPath){const instagramToken=String(data.instagram_access_token||"");if(!instagramToken)return json({error:"instagram_authentication_required"},401,origin);const verifyUrl=new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(instagramMediaId)}`);verifyUrl.searchParams.set("fields","id,permalink,media_type,media_product_type");verifyUrl.searchParams.set("access_token",instagramToken);const verifyResponse=await fetch(verifyUrl,{cache:"no-store"});const verifiedMedia=await verifyResponse.json() as {id?:string;permalink?:string;media_type?:string;media_product_type?:string};const normalize=(value:string)=>{const parsed=new URL(value);const path=parsed.pathname.endsWith("/")?parsed.pathname.slice(0,-1):parsed.pathname;return `${parsed.origin}${path}`};if(!verifyResponse.ok||verifiedMedia.id!==instagramMediaId||verifiedMedia.media_type!=="VIDEO"||verifiedMedia.media_product_type!=="REELS"||!verifiedMedia.permalink||normalize(verifiedMedia.permalink)!==normalize(instagramSourceUrl))return json({error:"invalid_instagram_source_url"},400,origin);delete data.instagram_access_token;}
     const amenities=Array.isArray(data.amenities)?data.amenities.map(String):[];if(amenities.length>8||amenities.some(value=>!allowed.has(value)))return json({error:"invalid_amenities"},400,origin);
-    const [{data:videoSigned},{data:posterSigned}]=await Promise.all([admin.storage.from("property-videos").createSignedUrl(videoPath,300),posterPath?admin.storage.from("property-posters").createSignedUrl(posterPath,300):Promise.resolve({data:null})]);if(!videoSigned?.signedUrl||(posterPath&&!posterSigned?.signedUrl))return json({error:"media_not_found"},400,origin);const video=await inspect(videoSigned.signedUrl,200*1024*1024,"video");if(posterSigned?.signedUrl)await inspect(posterSigned.signedUrl,5*1024*1024,"poster");data.video_path=videoPath;data.poster_path=posterPath||null;data.video_duration_seconds=video.duration;data.title=title;data.description=description;data.city=city;data.locality=locality;data.contact_phone=phone;data.amenities=amenities;
+    let videoDuration:number|null=null;
+    if(videoPath){
+      const [{data:videoSigned},{data:posterSigned}]=await Promise.all([admin.storage.from("property-videos").createSignedUrl(videoPath,300),posterPath?admin.storage.from("property-posters").createSignedUrl(posterPath,300):Promise.resolve({data:null})]);
+      if(!videoSigned?.signedUrl||(posterPath&&!posterSigned?.signedUrl))return json({error:"media_not_found"},400,origin);
+      const video=await inspect(videoSigned.signedUrl,200*1024*1024,"video");
+      if(posterSigned?.signedUrl)await inspect(posterSigned.signedUrl,5*1024*1024,"poster");
+      videoDuration=video.duration;
+    }
+    if(instagramSourceUrl&&!videoPath)delete data.instagram_access_token;
+    data.instagram_source_url=instagramSourceUrl||null;
+    data.video_path=videoPath||null;
+    data.poster_path=posterPath||null;
+    data.video_duration_seconds=videoDuration;
+    data.title=title;data.description=description;data.city=city;data.locality=locality;data.contact_phone=phone;data.amenities=amenities;
     const {data:listingId,error}=await admin.rpc(existing?"resubmit_validated_listing":"create_validated_listing",{p_owner_id:user.id,p_data:data});if(error)throw error;if(requestedStatus==="draft"){const {error:statusError}=await admin.from("listings").update({status:"draft",updated_at:new Date().toISOString()}).eq("id",listingId).eq("owner_id",user.id);if(statusError)throw statusError}else await notifyListing(admin,"listing_submitted",{id:String(listingId),owner_id:user.id,title,city,locality});return json({accepted:true,listing_id:listingId,status:requestedStatus,resubmitted:Boolean(existing)},201,origin);
   }catch(error){const code=error instanceof Error?error.message:"validation_failed";console.error("Listing finalization failed",code);const safe=code.includes("invalid")||code.includes("unavailable")||code.includes("failed")||code.includes("not_found")?code:"listing_submission_failed";return json({error:safe},400,origin)}
 });

@@ -36,7 +36,9 @@
 - [x] `listing-create-edit` - Video upload, preview, and listing details
 - [x] `broker-catalogue` - Public broker profile and listing catalogue
 - [x] `reel-publishing` - Instagram import, draft, review, and live states
-- [x] `primary-flow-states` - Loading, empty, error, and success states for key journeys (generated; node ID not captured)
+- [x] `primary-flow-states` - Loading, empty, error, and success states for key journeys
+- [x] `end-to-end-publishing-desktop` - Desktop Reel URL submission, moderation, and public playback
+- [x] `end-to-end-publishing-mobile` - Mobile Reel URL submission, moderation, and public playback
 
 ## 5. The Roadmap
 
@@ -46,6 +48,7 @@
 - [x] Design the public property video detail page and direct enquiry paths.
 - [x] Design phone sign-in and profile onboarding.
 - [x] Design reel publishing states.
+- [x] Design the paste-a-public-Reel-URL flow across owner submission, admin review, and public playback.
 
 ### Medium Priority
 
@@ -54,10 +57,9 @@
 - [ ] Validate designs against existing responsive behavior and accessibility requirements.
 
 The state gallery covers video buffering and playback failure, empty search results,
-listing submission and validation, and owner delete confirmation. The Stitch Agent
-confirmed the screen was created, but the project route rendered empty during follow-up
-inspection and preview images were blocked by CORS, so its visual layout and node ID
-could not be verified in this iteration.
+listing submission and validation, and owner delete confirmation. The end-to-end
+publishing screens add a public Reel URL preview, admin review queue, and approved
+public detail playback. Screen IDs and canvas links are recorded in `metadata.json`.
 
 ## 6. Creative Freedom Guidelines
 

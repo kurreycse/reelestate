@@ -65,6 +65,24 @@ type View = "feed" | "post" | "dashboard" | "admin";
 const INSTAGRAM_TOKEN_KEY = "reelestate-instagram-access-token";
 const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
 
+function normalizeInstagramReelUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    const match = url.pathname.replace(/\/+$/, "").match(/^\/(reel|reels)\/([A-Za-z0-9_-]+)$/);
+    if (
+      url.protocol !== "https:" ||
+      !["instagram.com", "www.instagram.com"].includes(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.port ||
+      !match
+    ) return null;
+    return `https://www.instagram.com/${match[1]}/${match[2]}/`;
+  } catch {
+    return null;
+  }
+}
+
 type ImportedReelDetails = {
   title: string;
   editedCaption?: string;
@@ -691,17 +709,15 @@ function PropertyTile({
         />
         </> : listing.instagram_source_url ? <a
           className="instagram-reel-preview"
-          href={listing.instagram_source_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Watch ${listing.title} on Instagram`}
+          href={`/property/${listing.id}`}
+          aria-label={`Open ${listing.title} to watch its Instagram Reel`}
           style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")` } : undefined}
         >
           <span className="instagram-reel-preview-play"><Play fill="currentColor" /></span>
           <span className="instagram-reel-preview-caption">
             <Video />
             <b>Instagram property reel</b>
-            <small>Tap to watch video</small>
+            <small>Open listing to watch Reel</small>
           </span>
         </a> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
         {!isDummyListing(listing) && listing.video_path && !videoPreviewReady && (
@@ -1266,7 +1282,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
           <article><span className="market-step-icon"><MessageCircle /></span><b>Talk directly</b><p>Shortlist a home and connect with its listing contact.</p></article>
         </div>
       </section>
-      <section className="market-post-cta"><div><span className="eyebrow">Have a property to share?</span><h2>Put your place in the picture.</h2><p>Post a walkthrough and help the right people find their next home.</p></div><button type="button" onClick={onRequireLogin}>Post your property <ArrowRight /></button></section>
+      <section className="market-post-cta"><div><span className="eyebrow">Have a property to share?</span><h2>Put your place in the picture.</h2><p>Paste a public Instagram Reel URL or upload a walkthrough to help the right people find their next home.</p></div><button type="button" onClick={onRequireLogin}>Post your property <ArrowRight /></button></section>
       <footer className="market-footer"><a className="market-footer-brand" href="#top">reelestate<span>.</span></a><span>Real homes. Real walkthroughs.</span><button type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })}>Explore listings <ArrowRight /></button></footer>
       {feedbackListing&&<FeedbackModal listing={feedbackListing} onClose={()=>setFeedbackListing(null)} onUpload={()=>{setFeedbackListing(null);onRequireLogin()}}/>}
     </section>
@@ -1300,6 +1316,14 @@ function PostForm({
   const [error, setError] = useState("");
   const [video, setVideo] = useState<File | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
+  const [mediaSource, setMediaSource] = useState<"instagram" | "upload">(
+    initial?.instagram_source_url && !initial.video_path
+      ? "instagram"
+      : instagramReel
+        ? "upload"
+        : "instagram",
+  );
+  const [instagramUrl, setInstagramUrl] = useState(initial?.instagram_source_url || "");
   const [duration, setDuration] = useState(
     initial?.video_duration_seconds || 0,
   );
@@ -1332,6 +1356,7 @@ function PostForm({
   const [propertyCity, setPropertyCity] = useState<SupportedCity>(initialCity);
   const [propertyLocality, setPropertyLocality] =
     useState<string>(initialLocality);
+  const normalizedInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
 
   useEffect(() => {
     if (!instagramReel || initial || video) return;
@@ -1423,12 +1448,17 @@ function PostForm({
     const targetStatus = submitter?.value === "draft" ? "draft" : "pending_review";
     setSubmissionStatus(targetStatus);
     const form = new FormData(e.currentTarget);
+    const canonicalInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
+    if (mediaSource === "instagram" && !canonicalInstagramUrl) {
+      setError("Enter a public Instagram Reel link using instagram.com/reel/ or /reels/.");
+      return;
+    }
     if (submitter?.value === "preview") {
       setPreviewData(Object.fromEntries(Array.from(form.entries()).map(([key, value]) => [key, String(value)])));
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    if ((!initial && (!video || !poster)) || (video && !poster)) {
+    if (mediaSource === "upload" && ((!initial && (!video || !poster)) || (video && !poster))) {
       setError(
         "Choose a compatible property video and wait for its thumbnail.",
       );
@@ -1439,9 +1469,9 @@ function PostForm({
     setError("");
     const id = initial?.id || crypto.randomUUID();
     const ext = video?.name.split(".").pop()?.toLowerCase() || "mp4";
-    const path = initial?.video_path || `${user.id}/${id}.${ext}`;
-    const posterPath = initial?.poster_path || `${user.id}/${id}.jpg`;
-    if (video) {
+    const path = mediaSource === "upload" ? initial?.video_path || `${user.id}/${id}.${ext}` : null;
+    const posterPath = mediaSource === "upload" ? initial?.poster_path || `${user.id}/${id}.jpg` : null;
+    if (video && path) {
       const upload = await supabase.storage
         .from("property-videos")
         .upload(path, video, {
@@ -1455,7 +1485,7 @@ function PostForm({
       }
     }
     setProgress(55);
-    if (poster) {
+    if (poster && posterPath) {
       const posterUpload = await supabase.storage
         .from("property-posters")
         .upload(posterPath, poster, {
@@ -1463,7 +1493,7 @@ function PostForm({
           upsert: Boolean(initial),
         });
       if (posterUpload.error) {
-        if (!initial)
+        if (!initial && path)
           await supabase.storage.from("property-videos").remove([path]);
         setError("The thumbnail could not be uploaded. Please try again.");
         setBusy(false);
@@ -1486,7 +1516,7 @@ function PostForm({
       contact_phone: form.get("phone"),
       video_path: path,
       poster_path: posterPath,
-      video_duration_seconds: duration,
+      video_duration_seconds: mediaSource === "upload" ? duration : null,
       furnishing_status: form.get("furnishing"),
       ownership_type: purpose === "sale" ? form.get("ownership") : null,
       possession_status: purpose === "sale" ? form.get("possession") : null,
@@ -1513,9 +1543,9 @@ function PostForm({
       project_name: form.get("project_name") || null,
       posted_by: form.get("posted_by"),
       amenities,
-      instagram_source_url: instagramReel?.permalink || null,
-      instagram_media_id: instagramReel?.id || null,
-      instagram_access_token: instagramReel ? localStorage.getItem(INSTAGRAM_TOKEN_KEY) : null,
+      instagram_source_url: mediaSource === "instagram" ? canonicalInstagramUrl : instagramReel?.permalink || null,
+      instagram_media_id: mediaSource === "instagram" ? null : instagramReel?.id || null,
+      instagram_access_token: mediaSource === "instagram" ? null : instagramReel ? localStorage.getItem(INSTAGRAM_TOKEN_KEY) : null,
     };
     const { error } = await supabase.functions.invoke(
       "finalize-property-listing",
@@ -1524,8 +1554,8 @@ function PostForm({
     if (error) {
       if (!initial)
         await Promise.all([
-          supabase.storage.from("property-videos").remove([path]),
-          supabase.storage.from("property-posters").remove([posterPath]),
+          path ? supabase.storage.from("property-videos").remove([path]) : Promise.resolve({ error: null }),
+          posterPath ? supabase.storage.from("property-posters").remove([posterPath]) : Promise.resolve({ error: null }),
         ]);
       setError(await submissionError(error));
       setBusy(false);
@@ -1551,7 +1581,7 @@ function PostForm({
     <section className="workspace publisher-preview publisher-form">
       <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
       <div className="publisher-preview-layout">
-        <div className="publisher-preview-media">{preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
+        <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
         <article className="publisher-preview-card">
           <span className="eyebrow">{previewData.type} · For {purpose}</span>
           <h2>{previewData.title}</h2>
@@ -1588,7 +1618,21 @@ function PostForm({
       </header>
       <form className="post-layout" onSubmit={submit}>
         <div className="video-uploader">
-          {preview ? (
+          {!initial && <div className="publisher-media-source" role="group" aria-label="Choose listing video source">
+            <button type="button" className={mediaSource === "instagram" ? "active" : ""} aria-pressed={mediaSource === "instagram"} onClick={() => { setMediaSource("instagram"); setError(""); }}>Paste Reel link</button>
+            <button type="button" className={mediaSource === "upload" ? "active" : ""} aria-pressed={mediaSource === "upload"} onClick={() => { setMediaSource("upload"); setError(""); }}>Upload video</button>
+          </div>}
+          {mediaSource === "instagram" ? <>
+            <label className="instagram-url-field">
+              Public Instagram Reel URL
+              <input name="instagram_url" type="url" value={instagramUrl} onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }} placeholder="https://www.instagram.com/reel/…" required maxLength={2048} />
+              <small>Keep the Reel public and playable. No Instagram login or video download needed.</small>
+            </label>
+            {normalizedInstagramUrl ? <div className="instagram-link-preview">
+              <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
+              <a href={normalizedInstagramUrl} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>
+            </div> : <div className="instagram-link-empty"><Video/><b>Your Reel preview appears here</b><span>Use a public instagram.com/reel/ or /reels/ link.</span></div>}
+          </> : preview ? (
             <video src={preview} controls playsInline />
           ) : (
             <label className="drop">
@@ -1602,7 +1646,7 @@ function PostForm({
               />
             </label>
           )}
-          {preview && (
+          {mediaSource === "upload" && preview && (
             <label className="replace">
               Replace video
               <input
@@ -2037,7 +2081,7 @@ function PostForm({
             </button>}
             <button type="submit" name="listing_status" value="pending_review" className="primary submit" disabled={busy}>
               {busy && submissionStatus === "pending_review" ? <Loader2 className="spin" /> : <Send />} {" "}
-              {busy && submissionStatus === "pending_review" ? "Uploading…" : initial ? "Resubmit for review" : "Submit for review"}
+              {busy && submissionStatus === "pending_review" ? (mediaSource === "instagram" ? "Submitting…" : "Uploading…") : initial ? "Resubmit for review" : "Submit for review"}
             </button>
           </div>
         </div>
@@ -2856,7 +2900,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
       <section className="studio-content">
         <header className="studio-page-header">
           <div><span className="studio-eyebrow">REEL ESTATE, IN MOTION</span><h1>{activeStage === "Import History" ? "Import History" : `${stageHeading} Reels`}</h1><p>{stageDescription}</p></div>
-          <div className="studio-header-actions">{profile?.public_handle && ["broker", "builder"].includes(profile.account_type || "") && <button className="studio-button-secondary" onClick={() => void sharePublisherCatalogue()}><Share2 size={16}/>{shareCopied ? "Link copied" : "Share listings"}</button>}<button className="studio-button-secondary" onClick={onDirect}><Upload size={16}/> Upload video</button><button className="studio-button-primary" onClick={() => void connect()} disabled={loadingSaved || fetching}>{fetching ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {fetching ? "Fetching Reels…" : isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
+          <div className="studio-header-actions">{profile?.public_handle && ["broker", "builder"].includes(profile.account_type || "") && <button className="studio-button-secondary" onClick={() => void sharePublisherCatalogue()}><Share2 size={16}/>{shareCopied ? "Link copied" : "Share listings"}</button>}<button className="studio-button-secondary" onClick={onDirect}><Video size={16}/> Paste Reel URL</button><button className="studio-button-primary" onClick={() => void connect()} disabled={loadingSaved || fetching}>{fetching ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {fetching ? "Fetching Reels…" : isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
         </header>
         <div className={`studio-connection ${isConnected ? "connected" : "disconnected"}`}><span className="studio-connection-dot"/><div><b>{isConnected ? `Connected${profile?.instagram_id ? ` · @${profile.instagram_id}` : " to Instagram"}` : "Instagram not connected"}</b><small>{isConnected ? "Instagram is only contacted when you choose Fetch New Reels." : "Your saved database records remain available. Connect Instagram only when you want to import."}</small></div>{lastFetchAt && <time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(lastFetchAt)}</time>}</div>
         {error && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{error}</div>}
@@ -3407,6 +3451,7 @@ function Dashboard({
               allowFullScreen
             /> : playbackListing.video_url ? <video src={playbackListing.video_url} controls autoPlay playsInline poster={playbackListing.poster_url} /> : <p>Reel unavailable.</p>}
           </div>
+          {playbackListing.instagram_source_url && <a className="instagram-original-link" href={playbackListing.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
         </div>
       </div>}
       <EnquiryInbox items={enquiries} onChanged={onRefresh} />
@@ -3549,6 +3594,7 @@ function Admin({
                   <video src={selected.video_url} controls playsInline />
                 ) : <p>Video unavailable</p>}
               </div>
+              {selected.instagram_source_url && <a className="instagram-original-link" href={selected.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
               <div className="review-content">
                 <span className="property-pill">
                   {selected.property_type} · {selected.purpose}

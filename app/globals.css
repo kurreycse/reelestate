@@ -984,3 +984,24 @@ body{font-feature-settings:"ss01" on}
 .tile-video-placeholder svg{width:34px;height:34px;color:#073fbd}
 .tile-video-placeholder b{font-size:14px}
 .tile-video-placeholder span{color:#62677a;font-size:11px}
+.publisher-form .video-uploader,.publisher-form .listing-fields,.publisher-form .publisher-preview-layout article{border-color:#eae5f5;border-radius:20px;background:#fff;box-shadow:0 8px 28px rgba(53,18,125,.05)}
+.publisher-form .listing-fields h2{color:#35127d}
+.publisher-form .drop{border-color:rgba(109,40,217,.38);background:#f8f7fc;color:#35127d}
+.publisher-form .drop svg{color:#6d28d9}
+.publisher-form .publisher-preview-media{background:#f3f0fa}
+.publisher-media-source{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:16px;border:1px solid #eae5f5;border-radius:14px;background:#f3f0fa}
+.publisher-media-source button{min-height:42px;border:0;border-radius:10px;background:transparent;color:#6b6878;font-size:12px;font-weight:750}
+.publisher-media-source button.active{background:#fff;color:#35127d;box-shadow:0 2px 8px rgba(53,18,125,.1)}
+.instagram-url-field{margin:0 0 16px}
+.instagram-url-field input{font-size:13px}
+.instagram-url-field small{color:#6b6878;font-size:11px;font-weight:500;line-height:1.5}
+.instagram-link-preview{display:flex;flex-direction:column;align-items:center;gap:12px}
+.instagram-link-preview iframe{width:100%;max-width:420px;aspect-ratio:9/16;border:0;border-radius:16px;background:#f3f0fa}
+.instagram-link-preview a,.instagram-reel-clip>a{color:#6d28d9;font-size:12px;font-weight:750;text-align:center;text-decoration:none}
+.instagram-link-empty{min-height:300px;aspect-ratio:9/16;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;border:1px dashed rgba(109,40,217,.35);border-radius:16px;background:#f8f7fc;color:#35127d;text-align:center}
+.instagram-link-empty svg{width:34px;height:34px;color:#6d28d9}
+.instagram-link-empty span{color:#6b6878;font-size:11px;line-height:1.5}
+.publisher-preview-media iframe{width:100%;height:100%;min-height:520px;border:0;border-radius:14px;background:#f3f0fa}
+.instagram-reel-clip>a{position:absolute;z-index:3;right:12px;bottom:12px;padding:9px 12px;border:1px solid #ffffff88;border-radius:999px;background:#35127ddd;color:#fff;backdrop-filter:blur(8px)}
+@media(max-width:600px){.instagram-link-empty{min-height:250px}.publisher-preview-media iframe{min-height:420px}}
+.instagram-original-link{display:block;width:max-content;max-width:100%;margin:12px auto;color:#6d28d9;font-size:12px;font-weight:750;text-align:center;text-decoration:underline;text-underline-offset:3px}

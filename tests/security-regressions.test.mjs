@@ -128,10 +128,29 @@ test("Instagram property cards use a visible preview instead of a black embed fr
   const styles = read("app/globals.css");
   assert.match(portal, /listing\.instagram_source_url \? <a/);
   assert.match(portal, /className="instagram-reel-preview"/);
-  assert.match(portal, /href=\{listing\.instagram_source_url\}/);
-  assert.match(portal, /Tap to watch video/);
+  assert.match(portal, /href=\{`\/property\/\$\{listing\.id\}`\}/);
+  assert.match(portal, /Open listing to watch Reel/);
   assert.doesNotMatch(portal, /className="instagram-reel-clip"><iframe/);
   assert.match(styles, /\.instagram-reel-preview\{position:absolute;inset:0/);
+});
+
+test("owners can submit a public Reel URL into review without downloading video or connecting Instagram", () => {
+  const portal = read("app/Portal.tsx");
+  const finalizer = read("supabase/functions/finalize-property-listing/index.ts");
+  const resubmission = read("supabase/migrations/202612230001_reel_url_resubmissions.sql");
+  const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
+  assert.match(portal, /function normalizeInstagramReelUrl/);
+  assert.match(portal, /Paste Reel link/);
+  assert.match(portal, /No Instagram login or video download needed/);
+  assert.match(portal, /instagram_source_url: mediaSource === "instagram" \? canonicalInstagramUrl/);
+  assert.match(finalizer, /canonicalInstagramSourceUrl/);
+  assert.match(finalizer, /instagramSourceUrl&&videoPath/);
+  assert.match(finalizer, /instagramSourceUrl\|\|null/);
+  assert.match(finalizer, /videoPath\|\|null/);
+  assert.match(finalizer, /create_validated_listing/);
+  assert.match(resubmission, /alter column video_duration_seconds drop not null/);
+  assert.match(resubmission, /instagram_source_url=coalesce/);
+  assert.match(propertyEngagement, /Open original on Instagram/);
 });
 
 test("property videos preview before playback instead of showing a black frame", () => {
