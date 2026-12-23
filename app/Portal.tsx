@@ -57,7 +57,6 @@ import { recordEngagement } from "../lib/analytics";
 import type { Listing, Profile, PropertyEnquiry } from "../lib/types";
 import { isDummyListing } from "../lib/dummyListings";
 import { appConfig } from "../lib/config";
-import { startAuthInactivityTimer } from "../lib/auth-inactivity";
 import marketStyles from "./marketplace.module.css";
 import DeleteAccountAction from "./user-account-delete/DeleteAccountAction";
 
@@ -3704,23 +3703,6 @@ export default function Portal() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(() => {
-    if (!session?.user) return;
-
-    return startAuthInactivityTimer(async () => {
-      setView("feed");
-      setMenu(false);
-      setShowProfile(false);
-      setProfile(null);
-      setMine([]);
-      setEnquiries([]);
-      setQueue([]);
-      setAnalyticsItems([]);
-      setSession(null);
-      setLogin(true);
-      await supabase.auth.signOut();
-    });
-  }, [session?.user?.id]);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
