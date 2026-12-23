@@ -68,7 +68,7 @@ const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
 function normalizeInstagramReelUrl(value: string) {
   try {
     const url = new URL(value.trim());
-    const match = url.pathname.replace(/\/+$/, "").match(/^\/(reel|reels)\/([A-Za-z0-9_-]+)$/);
+    const match = url.pathname.replace(/\/+$/, "").match(/^\/(reel|reels|p)\/([A-Za-z0-9_-]+)$/);
     if (
       url.protocol !== "https:" ||
       !["instagram.com", "www.instagram.com"].includes(url.hostname) ||
@@ -1450,7 +1450,7 @@ function PostForm({
     const form = new FormData(e.currentTarget);
     const canonicalInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
     if (mediaSource === "instagram" && !canonicalInstagramUrl) {
-      setError("Enter a public Instagram Reel link using instagram.com/reel/ or /reels/.");
+      setError("Enter a public Instagram Reel or post link using /reel/, /reels/ or /p/.");
       return;
     }
     if (submitter?.value === "preview") {
@@ -1631,7 +1631,7 @@ function PostForm({
             {normalizedInstagramUrl ? <div className="instagram-link-preview">
               <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
               <a href={normalizedInstagramUrl} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>
-            </div> : <div className="instagram-link-empty"><Video/><b>Your Reel preview appears here</b><span>Use a public instagram.com/reel/ or /reels/ link.</span></div>}
+            </div> : <div className="instagram-link-empty"><Video/><b>Your Instagram preview appears here</b><span>Use a public /reel/, /reels/ or /p/ link.</span></div>}
           </> : preview ? (
             <video src={preview} controls playsInline />
           ) : (

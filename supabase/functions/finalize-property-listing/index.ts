@@ -66,7 +66,7 @@ Deno.serve(async request=>{
       data.instagram_source_url=canonicalUrl;
       if(videoPath){
         if(!/^\d{1,32}$/.test(instagramMediaId)||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||(posterPath&&posterPath!==`${user.id}/${id}.jpg`))return json({error:"invalid_instagram_source_url"},400,origin);
-      }else if(!/^https:\/\/www\.instagram\.com\/(?:reel|reels)\//.test(instagramSourceUrl)||instagramMediaId||posterPath){
+      }else if(!/^https:\/\/www\.instagram\.com\/(?:reel|reels|p)\//.test(instagramSourceUrl)||instagramMediaId||posterPath){
         return json({error:"invalid_instagram_source_url"},400,origin);
       }
     }else if(!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`){

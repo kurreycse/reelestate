@@ -140,6 +140,8 @@ test("owners can submit a public Reel URL into review without downloading video 
   const resubmission = read("supabase/migrations/202612230001_reel_url_resubmissions.sql");
   const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
   assert.match(portal, /function normalizeInstagramReelUrl/);
+  assert.ok(portal.includes('.match(/^\\/(reel|reels|p)\\/([A-Za-z0-9_-]+)$/)'));
+  assert.ok(finalizer.includes('else if(!/^https:\\/\\/www\\.instagram\\.com\\/(?:reel|reels|p)\\//.test(instagramSourceUrl)'));
   assert.match(portal, /Paste Reel link/);
   assert.match(portal, /No Instagram login or video download needed/);
   assert.match(portal, /instagram_source_url: mediaSource === "instagram" \? canonicalInstagramUrl/);
