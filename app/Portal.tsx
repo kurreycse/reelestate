@@ -714,16 +714,7 @@ function PropertyTile({
             allow="encrypted-media; picture-in-picture; web-share"
             loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin"
-            tabIndex={-1}
-            aria-hidden="true"
           />
-          <a
-            className="instagram-reel-card-link"
-            href={`/property/${listing.id}`}
-            aria-label={`Open ${listing.title} listing`}
-          >
-            <span>Open listing</span>
-          </a>
         </div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
         {!isDummyListing(listing) && listing.video_path && !videoPreviewReady && (
           <div className="tile-video-placeholder" aria-hidden="true">
