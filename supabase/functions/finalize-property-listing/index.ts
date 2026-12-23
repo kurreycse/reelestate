@@ -65,18 +65,18 @@ Deno.serve(async request=>{
       instagramSourceUrl=canonicalUrl;
       data.instagram_source_url=canonicalUrl;
       if(videoPath){
-        if(!/^\d{1,32}$/.test(instagramMediaId)||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||(posterPath&&posterPath!==`${user.id}/${id}.jpg`))return json({error:"invalid_instagram_source_url"},400,origin);
-      }else if(!/^https:\/\/www\.instagram\.com\/(?:reel|reels|p)\//.test(instagramSourceUrl)||instagramMediaId||posterPath){
-        return json({error:"invalid_instagram_source_url"},400,origin);
+        if(!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||(posterPath&&posterPath!==`${user.id}/${id}.jpg`)||(instagramMediaId&&!/^\d{1,32}$/.test(instagramMediaId)))return json({error:"invalid_instagram_source_url"},400,origin);
+      }else{
+        return json({error:"inline_video_required"},400,origin);
       }
-    }else if(!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`){
+    }else if(instagramMediaId||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`){
       return json({error:"invalid_media_path"},400,origin);
     }
     const {data:existing}=await admin.from("listings").select("owner_id,status").eq("id",id).maybeSingle();
     if(existing&&(existing.owner_id!==user.id||existing.status!=="rejected"))return json({error:"resubmission_not_allowed"},409,origin);
     const requestedStatus=String(data.status||"pending_review");if(!["draft","pending_review"].includes(requestedStatus))return json({error:"invalid_listing_status"},400,origin);const title=String(data.title||"").trim(),description=String(data.description||"").trim(),city=String(data.city||"").trim(),locality=String(data.locality||"").trim(),phone=String(data.contact_phone||"").trim();const purpose=String(data.purpose||"");const propertyType=String(data.property_type||"");const preference=String(data.contact_preference||"");const postedBy=String(data.posted_by||"");
     if(title.length<5||title.length>120||description.length<20||description.length>2000||city.length<2||city.length>100||locality.length<2||locality.length>150||phone.length<8||phone.length>20||!["sale","rent"].includes(purpose)||!["Apartment","Villa","Independent house","Plot","Commercial"].includes(propertyType)||!["call","whatsapp","both"].includes(preference)||!["owner","broker","builder"].includes(postedBy)||!Number.isSafeInteger(Number(data.price_minor))||Number(data.price_minor)<=0)return json({error:"invalid_listing_details"},400,origin);
-    if(instagramSourceUrl&&videoPath){const instagramToken=String(data.instagram_access_token||"");if(!instagramToken)return json({error:"instagram_authentication_required"},401,origin);const verifyUrl=new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(instagramMediaId)}`);verifyUrl.searchParams.set("fields","id,permalink,media_type,media_product_type");verifyUrl.searchParams.set("access_token",instagramToken);const verifyResponse=await fetch(verifyUrl,{cache:"no-store"});const verifiedMedia=await verifyResponse.json() as {id?:string;permalink?:string;media_type?:string;media_product_type?:string};const normalize=(value:string)=>{const parsed=new URL(value);const path=parsed.pathname.endsWith("/")?parsed.pathname.slice(0,-1):parsed.pathname;return `${parsed.origin}${path}`};if(!verifyResponse.ok||verifiedMedia.id!==instagramMediaId||verifiedMedia.media_type!=="VIDEO"||verifiedMedia.media_product_type!=="REELS"||!verifiedMedia.permalink||normalize(verifiedMedia.permalink)!==normalize(instagramSourceUrl))return json({error:"invalid_instagram_source_url"},400,origin);delete data.instagram_access_token;}
+    if(instagramSourceUrl&&instagramMediaId){const instagramToken=String(data.instagram_access_token||"");if(!instagramToken)return json({error:"instagram_authentication_required"},401,origin);const verifyUrl=new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(instagramMediaId)}`);verifyUrl.searchParams.set("fields","id,permalink,media_type,media_product_type");verifyUrl.searchParams.set("access_token",instagramToken);const verifyResponse=await fetch(verifyUrl,{cache:"no-store"});const verifiedMedia=await verifyResponse.json() as {id?:string;permalink?:string;media_type?:string;media_product_type?:string};const normalize=(value:string)=>{const parsed=new URL(value);const path=parsed.pathname.endsWith("/")?parsed.pathname.slice(0,-1):parsed.pathname;return `${parsed.origin}${path}`};if(!verifyResponse.ok||verifiedMedia.id!==instagramMediaId||verifiedMedia.media_type!=="VIDEO"||verifiedMedia.media_product_type!=="REELS"||!verifiedMedia.permalink||normalize(verifiedMedia.permalink)!==normalize(instagramSourceUrl))return json({error:"invalid_instagram_source_url"},400,origin);delete data.instagram_access_token;}else delete data.instagram_access_token;
     const amenities=Array.isArray(data.amenities)?data.amenities.map(String):[];if(amenities.length>8||amenities.some(value=>!allowed.has(value)))return json({error:"invalid_amenities"},400,origin);
     let videoDuration:number|null=null;
     if(videoPath){
@@ -86,7 +86,6 @@ Deno.serve(async request=>{
       if(posterSigned?.signedUrl)await inspect(posterSigned.signedUrl,5*1024*1024,"poster");
       videoDuration=video.duration;
     }
-    if(instagramSourceUrl&&!videoPath)delete data.instagram_access_token;
     data.instagram_source_url=instagramSourceUrl||null;
     data.video_path=videoPath||null;
     data.poster_path=posterPath||null;

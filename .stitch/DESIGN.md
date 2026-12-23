@@ -144,7 +144,7 @@ The interface should feel trustworthy through clarity, not through exaggerated c
 
 - **Video walkthroughs:** Preserve the full portrait frame (`object-fit: contain`) and use a soft blurred poster fill behind it where the media container is wider than the video.
 - **Property facts:** Present price, location, area, type, and availability with clear hierarchy and restrained separators.
-- **Instagram Reel submissions:** Accept public `/reel/`, `/reels/`, and `/p/` links without requesting Instagram login or downloading media. Preview with Instagram's official embed and keep an “Open original on Instagram” fallback.
+- **Instagram Reel submissions:** Keep public `/reel/`, `/reels/`, and `/p/` links as source attribution. Require an uploaded video or authorized Instagram import for playback, store the playable media on ReelEstate, and use the native inline video player rather than an Instagram embed.
 - **Review lifecycle:** Show Draft, Submitted for admin review, Changes requested, and Live as distinct text states. A submitted listing is not public until an administrator approves it.
 - **Trust language:** Explain the limited meaning of review badges close to the badge, without implying legal or ownership verification.
 

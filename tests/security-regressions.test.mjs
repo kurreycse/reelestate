@@ -134,25 +134,28 @@ test("Instagram property cards use a visible preview instead of a black embed fr
   assert.match(styles, /\.instagram-reel-preview\{position:absolute;inset:0/);
 });
 
-test("owners can submit a public Reel URL into review without downloading video or connecting Instagram", () => {
+test("owners can submit Reel URL attribution with inline video playback", () => {
   const portal = read("app/Portal.tsx");
   const finalizer = read("supabase/functions/finalize-property-listing/index.ts");
   const resubmission = read("supabase/migrations/202612230001_reel_url_resubmissions.sql");
   const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
   assert.match(portal, /function normalizeInstagramReelUrl/);
   assert.ok(portal.includes('.match(/^\\/(reel|reels|p)\\/([A-Za-z0-9_-]+)$/)'));
-  assert.ok(finalizer.includes('else if(!/^https:\\/\\/www\\.instagram\\.com\\/(?:reel|reels|p)\\//.test(instagramSourceUrl)'));
-  assert.match(portal, /Paste Reel link/);
-  assert.match(portal, /No Instagram login or video download needed/);
+  assert.match(portal, /Add the Reel video for inline playback/);
+  assert.match(portal, /video_url \? <video/);
   assert.match(portal, /instagram_source_url: mediaSource === "instagram" \? canonicalInstagramUrl/);
   assert.match(finalizer, /canonicalInstagramSourceUrl/);
-  assert.match(finalizer, /instagramSourceUrl&&videoPath/);
+  assert.match(finalizer, /inline_video_required/);
+  assert.match(finalizer, /instagramSourceUrl&&instagramMediaId/);
   assert.match(finalizer, /instagramSourceUrl\|\|null/);
   assert.match(finalizer, /videoPath\|\|null/);
   assert.match(finalizer, /create_validated_listing/);
   assert.match(resubmission, /alter column video_duration_seconds drop not null/);
   assert.match(resubmission, /instagram_source_url=coalesce/);
-  assert.match(propertyEngagement, /Open original on Instagram/);
+  assert.doesNotMatch(propertyEngagement, /\/embed\/|Open original on Instagram/);
+  assert.match(propertyEngagement, /activeVideoUrl\?<video/);
+  assert.match(portal, /playbackListing\.video_url \? <video/);
+  assert.match(portal, /selected\.video_url \? \(/);
 });
 
 test("property videos preview before playback instead of showing a black frame", () => {

@@ -201,6 +201,8 @@ async function submissionError(error: unknown, fallback = "The property could no
       return "This video's audio must use AAC. Convert it and try again.";
     case "video_duration_invalid":
       return "The video duration could not be determined. Please use another video.";
+    case "inline_video_required":
+      return "Add the Reel video file or import it from your connected Instagram account to play it on ReelEstate.";
     case "poster_size_invalid":
     case "poster_type_invalid":
     case "poster_content_invalid":
@@ -1317,8 +1319,10 @@ function PostForm({
   const [video, setVideo] = useState<File | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [mediaSource, setMediaSource] = useState<"instagram" | "upload">(
-    initial?.instagram_source_url && !initial.video_path
-      ? "instagram"
+    initial
+      ? initial.instagram_source_url
+        ? "instagram"
+        : "upload"
       : instagramReel
         ? "upload"
         : "instagram",
@@ -1356,8 +1360,6 @@ function PostForm({
   const [propertyCity, setPropertyCity] = useState<SupportedCity>(initialCity);
   const [propertyLocality, setPropertyLocality] =
     useState<string>(initialLocality);
-  const normalizedInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
-
   useEffect(() => {
     if (!instagramReel || initial || video) return;
     let active = true;
@@ -1453,15 +1455,17 @@ function PostForm({
       setError("Enter a public Instagram Reel or post link using /reel/, /reels/ or /p/.");
       return;
     }
+    if ((!video && !initial?.video_path) || (video && !poster)) {
+      setError(
+        mediaSource === "instagram"
+          ? "Add the Reel video file or import it from your connected Instagram account to play it here."
+          : "Choose a compatible property video and wait for its thumbnail.",
+      );
+      return;
+    }
     if (submitter?.value === "preview") {
       setPreviewData(Object.fromEntries(Array.from(form.entries()).map(([key, value]) => [key, String(value)])));
       window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-    if (mediaSource === "upload" && ((!initial && (!video || !poster)) || (video && !poster))) {
-      setError(
-        "Choose a compatible property video and wait for its thumbnail.",
-      );
       return;
     }
     setBusy(true);
@@ -1469,8 +1473,8 @@ function PostForm({
     setError("");
     const id = initial?.id || crypto.randomUUID();
     const ext = video?.name.split(".").pop()?.toLowerCase() || "mp4";
-    const path = mediaSource === "upload" ? initial?.video_path || `${user.id}/${id}.${ext}` : null;
-    const posterPath = mediaSource === "upload" ? initial?.poster_path || `${user.id}/${id}.jpg` : null;
+    const path = video ? initial?.video_path || `${user.id}/${id}.${ext}` : initial?.video_path || null;
+    const posterPath = poster ? initial?.poster_path || `${user.id}/${id}.jpg` : initial?.poster_path || null;
     if (video && path) {
       const upload = await supabase.storage
         .from("property-videos")
@@ -1516,7 +1520,7 @@ function PostForm({
       contact_phone: form.get("phone"),
       video_path: path,
       poster_path: posterPath,
-      video_duration_seconds: mediaSource === "upload" ? duration : null,
+      video_duration_seconds: video ? duration : initial?.video_duration_seconds || null,
       furnishing_status: form.get("furnishing"),
       ownership_type: purpose === "sale" ? form.get("ownership") : null,
       possession_status: purpose === "sale" ? form.get("possession") : null,
@@ -1581,7 +1585,7 @@ function PostForm({
     <section className="workspace publisher-preview publisher-form">
       <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
       <div className="publisher-preview-layout">
-        <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
+        <div className="publisher-preview-media">{preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
         <article className="publisher-preview-card">
           <span className="eyebrow">{previewData.type} · For {purpose}</span>
           <h2>{previewData.title}</h2>
@@ -1619,25 +1623,22 @@ function PostForm({
       <form className="post-layout" onSubmit={submit}>
         <div className="video-uploader">
           {!initial && <div className="publisher-media-source" role="group" aria-label="Choose listing video source">
-            <button type="button" className={mediaSource === "instagram" ? "active" : ""} aria-pressed={mediaSource === "instagram"} onClick={() => { setMediaSource("instagram"); setError(""); }}>Paste Reel link</button>
+            <button type="button" className={mediaSource === "instagram" ? "active" : ""} aria-pressed={mediaSource === "instagram"} onClick={() => { setMediaSource("instagram"); setError(""); }}>Reel URL + video</button>
             <button type="button" className={mediaSource === "upload" ? "active" : ""} aria-pressed={mediaSource === "upload"} onClick={() => { setMediaSource("upload"); setError(""); }}>Upload video</button>
           </div>}
-          {mediaSource === "instagram" ? <>
+          {mediaSource === "instagram" && <>
             <label className="instagram-url-field">
-              Public Instagram Reel URL
-              <input name="instagram_url" type="url" value={instagramUrl} onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }} placeholder="https://www.instagram.com/reel/…" required maxLength={2048} />
-              <small>Keep the Reel public and playable. No Instagram login or video download needed.</small>
+              Public Instagram source URL
+              <input name="instagram_url" type="url" value={instagramUrl} onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }} placeholder="https://www.instagram.com/reel/… or /p/…" required maxLength={2048} />
+              <small>Keep the Reel public. Add its video below for inline playback, or import it from your connected Instagram account.</small>
             </label>
-            {normalizedInstagramUrl ? <div className="instagram-link-preview">
-              <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
-              <a href={normalizedInstagramUrl} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>
-            </div> : <div className="instagram-link-empty"><Video/><b>Your Instagram preview appears here</b><span>Use a public /reel/, /reels/ or /p/ link.</span></div>}
-          </> : preview ? (
+          </>}
+          {preview ? (
             <video src={preview} controls playsInline />
           ) : (
             <label className="drop">
               <Upload />
-              <b>Drop your property video here</b>
+              <b>{mediaSource === "instagram" ? "Add the Reel video for inline playback" : "Drop your property video here"}</b>
               <span>MP4 or MOV · up to 200 MB</span>
               <input
                 type="file"
@@ -1646,7 +1647,7 @@ function PostForm({
               />
             </label>
           )}
-          {mediaSource === "upload" && preview && (
+          {preview && (
             <label className="replace">
               Replace video
               <input
@@ -3444,14 +3445,8 @@ function Dashboard({
           <span className="eyebrow">{playbackListing.status.replaceAll("_", " ")}</span>
           <h2 id="reel-playback-title">{playbackListing.title}</h2>
           <div className={marketStyles.reelPlayback}>
-            {playbackListing.instagram_source_url ? <iframe
-              src={`${playbackListing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-              title={`${playbackListing.title} Instagram reel`}
-              allow="autoplay; encrypted-media; picture-in-picture; web-share"
-              allowFullScreen
-            /> : playbackListing.video_url ? <video src={playbackListing.video_url} controls autoPlay playsInline poster={playbackListing.poster_url} /> : <p>Reel unavailable.</p>}
+            {playbackListing.video_url ? <video src={playbackListing.video_url} controls autoPlay playsInline poster={playbackListing.poster_url} /> : <p>Inline video unavailable. Upload or import the video to play it here.</p>}
           </div>
-          {playbackListing.instagram_source_url && <a className="instagram-original-link" href={playbackListing.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
         </div>
       </div>}
       <EnquiryInbox items={enquiries} onChanged={onRefresh} />
@@ -3583,18 +3578,10 @@ function Admin({
           ) : (
             <>
               <div className="review-video">
-                {selected.instagram_source_url ? (
-                  <iframe
-                    src={`${selected.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-                    title={`${selected.title} Instagram reel`}
-                    allow="autoplay; encrypted-media; picture-in-picture; web-share"
-                    allowFullScreen
-                  />
-                ) : selected.video_url ? (
+                {selected.video_url ? (
                   <video src={selected.video_url} controls playsInline />
-                ) : <p>Video unavailable</p>}
+                ) : <p>Inline video unavailable. Upload or import the video to review it here.</p>}
               </div>
-              {selected.instagram_source_url && <a className="instagram-original-link" href={selected.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
               <div className="review-content">
                 <span className="property-pill">
                   {selected.property_type} · {selected.purpose}
