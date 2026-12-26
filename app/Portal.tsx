@@ -1567,8 +1567,14 @@ function Marketplace({
             <button type="button" onClick={openDiscover}>View all</button>
           </div>
           {loading ? (
-            <div className="market-loading">
-              <Loader2 className="spin" /> Loading properties…
+            <div className="home-featured-grid" aria-label="Loading featured walkthroughs">
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="home-skeleton-card" aria-hidden="true">
+                  <div className="home-skeleton-media" />
+                  <div className="home-skeleton-line wide" />
+                  <div className="home-skeleton-line narrow" />
+                </div>
+              ))}
             </div>
           ) : loadError && !visibleItems.length ? (
             <div className="empty-panel">
@@ -1709,15 +1715,19 @@ function PostForm({
   user,
   accountType,
   onDone,
+  onRequireLogin,
+  onOpenInstagramImport,
   initial,
   instagramReel,
   instagramQueuePosition,
   instagramQueueTotal,
   onClearInstagramImport,
 }: {
-  user: Session["user"];
+  user?: Session["user"] | null;
   accountType?: Profile["account_type"];
   onDone: () => void;
+  onRequireLogin?: () => void;
+  onOpenInstagramImport?: () => void;
   initial?: Listing;
   instagramReel?: ImportedInstagramReel;
   instagramQueuePosition: number;
@@ -1861,6 +1871,10 @@ function PostForm({
   };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!user) {
+      onRequireLogin?.();
+      return;
+    }
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const targetStatus = submitter?.value === "draft" ? "draft" : "pending_review";
     setSubmissionStatus(targetStatus);
@@ -2013,68 +2027,66 @@ function PostForm({
   );
 
   return (
-    <section className="workspace publisher-form">
-      <header className="section-head">
-        <div>
-          <span className="eyebrow">
-            {initial ? "Correct and resubmit" : "Create a listing"}
-          </span>
+    <section className="workspace publisher-form post-redesign">
+      <div className="post-redesign-grid">
+        <div className="post-guide-col">
           <h1>
-            {initial ? "Address the feedback," : "Show the space,"}
+            {initial ? "Address the feedback," : "Post your property"}
             <br />
-            <em>{initial ? "then send it back." : "not just the specs."}</em>
+            {initial ? "then send it back." : "in a short video"}
           </h1>
+          <div className="post-guide-steps">
+            <article className="is-accent">
+              <h2>Paste a Reel or upload</h2>
+              <p>Use an Instagram Reel you&apos;ve already posted, or upload a walkthrough from your phone.</p>
+            </article>
+            <article>
+              <h2>Add the basics</h2>
+              <p>Tell people the city, locality, property type and asking price.</p>
+            </article>
+            <article>
+              <h2>Share your contact</h2>
+              <p>Your WhatsApp number is shown on the listing so people can reach you.</p>
+            </article>
+          </div>
+          <p className="post-guide-note">Posting is free. Listings are reviewed before they go live.</p>
         </div>
-        <div className="review-note">
-          <ShieldCheck />
-          <span>
-            <b>Free to upload</b>
-            <small>Your listing goes live after review and approval.</small>
-          </span>
-        </div>
-      </header>
-      <form className="post-layout" onSubmit={submit}>
-        <div className="video-uploader">
-          {!initial && <div className="publisher-media-source" role="group" aria-label="Choose listing video source">
-            <button type="button" className={mediaSource === "instagram" ? "active" : ""} aria-pressed={mediaSource === "instagram"} onClick={() => { setMediaSource("instagram"); setError(""); }}>Paste Reel link</button>
-            <button type="button" className={mediaSource === "upload" ? "active" : ""} aria-pressed={mediaSource === "upload"} onClick={() => { setMediaSource("upload"); setError(""); }}>Upload video</button>
-          </div>}
-          {mediaSource === "instagram" ? <>
-            <label className="instagram-url-field">
-              Public Instagram Reel URL
-              <input name="instagram_url" type="url" value={instagramUrl} onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }} placeholder="https://www.instagram.com/reel/… or /p/…" required maxLength={2048} />
-              <small>Keep the Reel public and playable. No video upload is needed.</small>
-            </label>
-            {normalizedInstagramUrl ? <div className="instagram-link-preview">
-              <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
-            </div> : <div className="instagram-link-empty"><Video/><b>Your Instagram preview appears here</b><span>Use a public /reel/, /reels/ or /p/ link.</span></div>}
-          </> : preview ? (
-            <video src={preview} controls playsInline />
-          ) : (
-            <label className="drop">
-              <Upload />
-              <b>Drop your property video here</b>
-              <span>MP4 or MOV · up to 200 MB</span>
-              <input
-                type="file"
-                accept="video/mp4,video/quicktime"
-                onChange={(e) => select(e.target.files?.[0])}
-              />
-            </label>
+
+        <form className="post-form-card" onSubmit={submit}>
+          <h2>{initial ? "Edit property details" : "Add your property"}</h2>
+          {!initial && (
+            <div className="post-source-pills" role="group" aria-label="Choose listing video source">
+              <button
+                type="button"
+                className={mediaSource === "instagram" ? "selected" : ""}
+                aria-pressed={mediaSource === "instagram"}
+                onClick={() => { setMediaSource("instagram"); setError(""); }}
+              >
+                Reel link
+              </button>
+              <button
+                type="button"
+                className={mediaSource === "upload" ? "selected" : ""}
+                aria-pressed={mediaSource === "upload"}
+                onClick={() => { setMediaSource("upload"); setError(""); }}
+              >
+                Upload
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    onRequireLogin?.();
+                    return;
+                  }
+                  onOpenInstagramImport?.();
+                }}
+              >
+                Instagram
+              </button>
+            </div>
           )}
-          {mediaSource === "upload" && preview && (
-            <label className="replace">
-              Replace video
-              <input
-                type="file"
-                accept="video/mp4,video/quicktime"
-                onChange={(e) => select(e.target.files?.[0])}
-              />
-            </label>
-          )}
-        </div>
-        <div className="listing-fields">
-          <h2>Property details</h2>
+
           {instagramReel && (
             <div className="instagram-import-banner">
               <span className="eyebrow">Step 2 · Confirm property details</span>
@@ -2088,107 +2100,101 @@ function PostForm({
               )}
             </div>
           )}
-          <div className="form-grid two">
+
+          {mediaSource === "instagram" ? (
+            <div className="post-media-block">
+              <label>
+                Instagram Reel link
+                <input
+                  name="instagram_url"
+                  type="url"
+                  value={instagramUrl}
+                  onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }}
+                  placeholder="https://www.instagram.com/reel/..."
+                  required
+                  maxLength={2048}
+                />
+              </label>
+              {normalizedInstagramUrl && (
+                <div className="instagram-link-preview post-inline-embed">
+                  <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="post-media-block">
+              {preview ? (
+                <div className="post-video-preview-wrap">
+                  <video src={preview} controls playsInline />
+                  <label className="replace">
+                    Replace video
+                    <input
+                      type="file"
+                      accept="video/mp4,video/quicktime"
+                      onChange={(e) => select(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label className="drop post-drop-compact">
+                  <Upload />
+                  <b>Drop your property video here</b>
+                  <span>MP4 or MOV · up to 200 MB</span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime"
+                    onChange={(e) => select(e.target.files?.[0])}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          <div className="post-fields-stack">
             <label>
-              Listing title
+              Property name
               <input
                 name="title"
                 defaultValue={importedTitle}
-                placeholder="Sunlit 3 BHK with garden view"
+                placeholder="e.g. 2 BHK near the station"
                 required
                 minLength={5}
               />
             </label>
-            <label>
-              Property type
-              <select
-                name="type"
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-                required
-              >
-                <option value="Apartment">Apartment</option>
-                <option value="Villa">Villa</option>
-                <option value="Independent house">Independent house</option>
-                <option value="Plot">Plot</option>
-                <option value="Commercial">Commercial</option>
-              </select>
-            </label>
-            <label>
-              Purpose
-              <select
-                name="purpose"
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value as "sale" | "rent")}
-              >
-                <option value="sale">For sale</option>
-                <option value="rent">For rent</option>
-              </select>
-            </label>
-            <label>
-              {purpose === "sale" ? "Total sale price (₹)" : "Monthly rent (₹)"}
-              <input
-                name="price"
-                defaultValue={initial ? initial.price_minor / 100 : instagramReel?.listingDetails?.price || undefined}
-                type="number"
-                min="1"
-                placeholder={purpose === "sale" ? "8500000" : "25000"}
-                required
-              />
-            </label>
-            <label>
-              Posted by
-              <select
-                name="posted_by"
-                defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
-                required
-              >
-                <option value="owner">Property owner</option>
-                <option value="broker">Broker</option>
-                <option value="builder">Builder / developer</option>
-              </select>
-            </label>
-            <label>
-              Project / society name
-              <input
-                name="project_name"
-                defaultValue={initial?.project_name}
-                maxLength={120}
-                placeholder="Optional"
-              />
-            </label>
-            <label>
-              City
-              <select
-                name="city"
-                value={propertyCity}
-                onChange={(e) => {
-                  const next = e.target.value as SupportedCity;
-                  setPropertyCity(next);
-                  setPropertyLocality(CITY_LOCALITIES[next][0]);
-                }}
-                required
-              >
-                {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map(
-                  (value) => (
+            <div className="form-grid two">
+              <label>
+                City
+                <select
+                  name="city"
+                  value={propertyCity}
+                  onChange={(e) => {
+                    const next = e.target.value as SupportedCity;
+                    setPropertyCity(next);
+                    setPropertyLocality(CITY_LOCALITIES[next][0]);
+                  }}
+                  required
+                >
+                  {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map(
+                    (value) => (
+                      <option key={value}>{value}</option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <label>
+                Locality
+                <select
+                  value={propertyLocality}
+                  onChange={(e) => setPropertyLocality(e.target.value)}
+                  required
+                >
+                  {CITY_LOCALITIES[propertyCity].map((value) => (
                     <option key={value}>{value}</option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label>
-              Locality
-              <select
-                value={propertyLocality}
-                onChange={(e) => setPropertyLocality(e.target.value)}
-                required
-              >
-                {CITY_LOCALITIES[propertyCity].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-                <option value="__custom__">Other / Add new locality</option>
-              </select>
-            </label>
+                  ))}
+                  <option value="__custom__">Other / Add new locality</option>
+                </select>
+              </label>
+            </div>
             {propertyLocality === "__custom__" && (
               <label>
                 New locality
@@ -2206,278 +2212,346 @@ function PostForm({
             {propertyLocality !== "__custom__" && (
               <input type="hidden" name="locality" value={propertyLocality} />
             )}
-            {!["Plot", "Commercial"].includes(propertyType) && (
+            <div className="form-grid two">
               <label>
-                Bedrooms
-                <input
-                  name="bedrooms"
-                  defaultValue={initial?.bedrooms}
-                  type="number"
-                  min="0"
-                  max="20"
-                  placeholder="3"
-                />
-              </label>
-            )}
-            {propertyType !== "Plot" && (
-              <label>
-                Bathrooms
-                <input
-                  name="bathrooms"
-                  defaultValue={initial?.bathrooms}
-                  type="number"
-                  min="0"
-                  max="20"
-                  placeholder="2"
-                />
-              </label>
-            )}
-            <label>
-              {propertyType === "Plot"
-                ? "Plot area (sq.ft.)"
-                : "Carpet area (sq.ft.)"}
-              <input
-                name="carpet_area"
-                defaultValue={initial?.carpet_area_sqft}
-                type="number"
-                min="1"
-                placeholder="1250"
-                required
-              />
-            </label>
-            {propertyType !== "Plot" && (
-              <>
-                <label>
-                  Built-up area (sq.ft.)
-                  <input
-                    name="builtup_area"
-                    defaultValue={initial?.builtup_area_sqft}
-                    type="number"
-                    min="1"
-                    placeholder="1500"
-                  />
-                </label>
-                <label>
-                  Property age (years)
-                  <input
-                    name="property_age"
-                    defaultValue={initial?.property_age_years ?? 0}
-                    type="number"
-                    min="0"
-                    max="200"
-                  />
-                </label>
-                <label>
-                  Floor number
-                  <input
-                    name="floor"
-                    defaultValue={initial?.floor_number ?? 0}
-                    type="number"
-                    min="-5"
-                    max="200"
-                  />
-                </label>
-                <label>
-                  Total floors
-                  <input
-                    name="total_floors"
-                    type="number"
-                    min="0"
-                    max="200"
-                    defaultValue={initial?.total_floors}
-                  />
-                </label>
-                <label>
-                  Parking spaces
-                  <input
-                    name="parking"
-                    defaultValue={initial?.parking_spaces ?? 0}
-                    type="number"
-                    min="0"
-                    max="50"
-                  />
-                </label>
-              </>
-            )}
-            <label>
-              Facing
-              <select name="facing" defaultValue={initial?.facing || ""}>
-                <option value="">Not specified</option>
-                {[
-                  "north",
-                  "north_east",
-                  "east",
-                  "south_east",
-                  "south",
-                  "south_west",
-                  "west",
-                  "north_west",
-                ].map((value) => (
-                  <option key={value} value={value}>
-                    {value.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {propertyType !== "Plot" && (
-              <label>
-                Furnishing
+                Property type
                 <select
-                  name="furnishing"
-                  defaultValue={initial?.furnishing_status || "unfurnished"}
+                  name="type"
+                  value={propertyType}
+                  onChange={(e) => setPropertyType(e.target.value)}
                   required
                 >
-                  <option value="unfurnished">Unfurnished</option>
-                  <option value="semi_furnished">Semi-furnished</option>
-                  <option value="fully_furnished">Fully furnished</option>
+                  <option value="Apartment">Apartment</option>
+                  <option value="Villa">Villa</option>
+                  <option value="Independent house">Independent house</option>
+                  <option value="Plot">Plot</option>
+                  <option value="Commercial">Commercial</option>
                 </select>
               </label>
-            )}
-            {purpose === "sale" ? (
-              <>
-                <label>
-                  Ownership type
-                  <select
-                    name="ownership"
-                    defaultValue={initial?.ownership_type || "freehold"}
-                    required
-                  >
-                    <option value="freehold">Freehold</option>
-                    <option value="leasehold">Leasehold</option>
-                    <option value="power_of_attorney">Power of attorney</option>
-                    <option value="cooperative_society">
-                      Co-operative society
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  Possession status
-                  <select
-                    name="possession"
-                    defaultValue={initial?.possession_status || "ready_to_move"}
-                    required
-                  >
-                    <option value="ready_to_move">Ready to move</option>
-                    <option value="under_construction">
-                      Under construction
-                    </option>
-                  </select>
-                </label>
-              </>
-            ) : (
-              <>
-                <label>
-                  Security deposit (₹)
-                  <input
-                    name="security_deposit"
-                    defaultValue={
-                      initial?.security_deposit_minor != null
-                        ? initial.security_deposit_minor / 100
-                        : undefined
-                    }
-                    type="number"
-                    min="0"
-                    placeholder="50000"
-                    required
-                  />
-                </label>
-                <label>
-                  Available from
-                  <input
-                    name="available_from"
-                    type="date"
-                    defaultValue={initial?.available_from}
-                    required
-                  />
-                </label>
-                <label>
-                  Monthly maintenance (₹)
-                  <input
-                    name="maintenance"
-                    defaultValue={
-                      initial?.maintenance_minor != null
-                        ? initial.maintenance_minor / 100
-                        : 0
-                    }
-                    type="number"
-                    min="0"
-                  />
-                </label>
-                {!["Plot", "Commercial"].includes(propertyType) && (
-                  <label>
-                    Preferred tenant
-                    <select
-                      name="tenant_preference"
-                      defaultValue={initial?.tenant_preference || "any"}
-                      required
-                    >
-                      <option value="any">Any</option>
-                      <option value="family">Family</option>
-                      <option value="bachelor">Bachelor</option>
-                      <option value="company">Company lease</option>
-                    </select>
-                  </label>
-                )}
-              </>
-            )}
-          </div>
-          {propertyType !== "Plot" && (
-            <fieldset className="amenities">
-              <legend>Amenities</legend>
-              {[
-                "Lift",
-                "Parking",
-                "Power backup",
-                "Security",
-                "Gym",
-                "Swimming pool",
-                "Garden",
-                "Clubhouse",
-              ].map((value) => (
-                <label key={value}>
-                  <input
-                    type="checkbox"
-                    name="amenities"
-                    value={value}
-                    defaultChecked={initial?.amenities?.includes(value)}
-                  />
-                  {value}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <label>
-            Description
-            <textarea
-              name="description"
-              defaultValue={initial?.description || importedDescription}
-              placeholder="What makes this property special? Mention the layout, light, amenities and surroundings."
-              minLength={20}
-              maxLength={2000}
-              required
-            />
-          </label>
-          <div className="form-grid two">
+              <label>
+                Purpose
+                <select
+                  name="purpose"
+                  value={purpose}
+                  onChange={(e) => setPurpose(e.target.value as "sale" | "rent")}
+                >
+                  <option value="sale">For sale</option>
+                  <option value="rent">For rent</option>
+                </select>
+              </label>
+            </div>
+            <div className="form-grid two">
+              <label>
+                {purpose === "sale" ? "Asking price (₹)" : "Monthly rent (₹)"}
+                <input
+                  name="price"
+                  defaultValue={initial ? initial.price_minor / 100 : instagramReel?.listingDetails?.price || undefined}
+                  type="number"
+                  min="1"
+                  placeholder="Enter the price"
+                  required
+                />
+              </label>
+              <label>
+                {propertyType === "Plot" ? "Plot area (sq.ft.)" : "Area (sq.ft.)"}
+                <input
+                  name="carpet_area"
+                  defaultValue={initial?.carpet_area_sqft}
+                  type="number"
+                  min="1"
+                  placeholder="1250"
+                  required
+                />
+              </label>
+            </div>
             <label>
-              Contact number
+              WhatsApp number
               <input
                 name="phone"
-                defaultValue={initial?.contact_phone || user.phone || "+91 "}
+                defaultValue={initial?.contact_phone || user?.phone || "+91 "}
+                placeholder="For people to reach you"
                 required
               />
             </label>
             <label>
-              Preferred contact
-              <select
-                name="contact"
-                defaultValue={initial?.contact_preference || "both"}
-              >
-                <option value="both">Call or WhatsApp</option>
-                <option value="call">Call only</option>
-                <option value="whatsapp">WhatsApp only</option>
-              </select>
+              Description
+              <textarea
+                name="description"
+                defaultValue={initial?.description || importedDescription}
+                placeholder="What makes this property special? Mention layout, natural light and surroundings."
+                minLength={20}
+                maxLength={2000}
+                required
+              />
             </label>
           </div>
+
+          <details className="post-more-details">
+            <summary>More property details &amp; amenities</summary>
+            <div className="form-grid two">
+              <label>
+                Posted by
+                <select
+                  name="posted_by"
+                  defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
+                  required
+                >
+                  <option value="owner">Property owner</option>
+                  <option value="broker">Broker</option>
+                  <option value="builder">Builder / developer</option>
+                </select>
+              </label>
+              <label>
+                Preferred contact
+                <select
+                  name="contact"
+                  defaultValue={initial?.contact_preference || "both"}
+                >
+                  <option value="both">Call or WhatsApp</option>
+                  <option value="call">Call only</option>
+                  <option value="whatsapp">WhatsApp only</option>
+                </select>
+              </label>
+              <label>
+                Project / society name
+                <input
+                  name="project_name"
+                  defaultValue={initial?.project_name}
+                  maxLength={120}
+                  placeholder="Optional"
+                />
+              </label>
+              {!["Plot", "Commercial"].includes(propertyType) && (
+                <label>
+                  Bedrooms
+                  <input
+                    name="bedrooms"
+                    defaultValue={initial?.bedrooms}
+                    type="number"
+                    min="0"
+                    max="20"
+                    placeholder="3"
+                  />
+                </label>
+              )}
+              {propertyType !== "Plot" && (
+                <label>
+                  Bathrooms
+                  <input
+                    name="bathrooms"
+                    defaultValue={initial?.bathrooms}
+                    type="number"
+                    min="0"
+                    max="20"
+                    placeholder="2"
+                  />
+                </label>
+              )}
+              {propertyType !== "Plot" && (
+                <>
+                  <label>
+                    Built-up area (sq.ft.)
+                    <input
+                      name="builtup_area"
+                      defaultValue={initial?.builtup_area_sqft}
+                      type="number"
+                      min="1"
+                      placeholder="1500"
+                    />
+                  </label>
+                  <label>
+                    Property age (years)
+                    <input
+                      name="property_age"
+                      defaultValue={initial?.property_age_years ?? 0}
+                      type="number"
+                      min="0"
+                      max="200"
+                    />
+                  </label>
+                  <label>
+                    Floor number
+                    <input
+                      name="floor"
+                      defaultValue={initial?.floor_number ?? 0}
+                      type="number"
+                      min="-5"
+                      max="200"
+                    />
+                  </label>
+                  <label>
+                    Total floors
+                    <input
+                      name="total_floors"
+                      type="number"
+                      min="0"
+                      max="200"
+                      defaultValue={initial?.total_floors}
+                    />
+                  </label>
+                  <label>
+                    Parking spaces
+                    <input
+                      name="parking"
+                      defaultValue={initial?.parking_spaces ?? 0}
+                      type="number"
+                      min="0"
+                      max="50"
+                    />
+                  </label>
+                </>
+              )}
+              <label>
+                Facing
+                <select name="facing" defaultValue={initial?.facing || ""}>
+                  <option value="">Not specified</option>
+                  {[
+                    "north",
+                    "north_east",
+                    "east",
+                    "south_east",
+                    "south",
+                    "south_west",
+                    "west",
+                    "north_west",
+                  ].map((value) => (
+                    <option key={value} value={value}>
+                      {value.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {propertyType !== "Plot" && (
+                <label>
+                  Furnishing
+                  <select
+                    name="furnishing"
+                    defaultValue={initial?.furnishing_status || "unfurnished"}
+                    required
+                  >
+                    <option value="unfurnished">Unfurnished</option>
+                    <option value="semi_furnished">Semi-furnished</option>
+                    <option value="fully_furnished">Fully furnished</option>
+                  </select>
+                </label>
+              )}
+              {purpose === "sale" ? (
+                <>
+                  <label>
+                    Ownership type
+                    <select
+                      name="ownership"
+                      defaultValue={initial?.ownership_type || "freehold"}
+                      required
+                    >
+                      <option value="freehold">Freehold</option>
+                      <option value="leasehold">Leasehold</option>
+                      <option value="power_of_attorney">Power of attorney</option>
+                      <option value="cooperative_society">
+                        Co-operative society
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Possession status
+                    <select
+                      name="possession"
+                      defaultValue={initial?.possession_status || "ready_to_move"}
+                      required
+                    >
+                      <option value="ready_to_move">Ready to move</option>
+                      <option value="under_construction">
+                        Under construction
+                      </option>
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label>
+                    Security deposit (₹)
+                    <input
+                      name="security_deposit"
+                      defaultValue={
+                        initial?.security_deposit_minor != null
+                          ? initial.security_deposit_minor / 100
+                          : undefined
+                      }
+                      type="number"
+                      min="0"
+                      placeholder="50000"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Available from
+                    <input
+                      name="available_from"
+                      type="date"
+                      defaultValue={initial?.available_from}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Monthly maintenance (₹)
+                    <input
+                      name="maintenance"
+                      defaultValue={
+                        initial?.maintenance_minor != null
+                          ? initial.maintenance_minor / 100
+                          : 0
+                      }
+                      type="number"
+                      min="0"
+                    />
+                  </label>
+                  {!["Plot", "Commercial"].includes(propertyType) && (
+                    <label>
+                      Preferred tenant
+                      <select
+                        name="tenant_preference"
+                        defaultValue={initial?.tenant_preference || "any"}
+                        required
+                      >
+                        <option value="any">Any</option>
+                        <option value="family">Family</option>
+                        <option value="bachelor">Bachelor</option>
+                        <option value="company">Company lease</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+            {propertyType !== "Plot" && (
+              <fieldset className="amenities">
+                <legend>Amenities</legend>
+                {[
+                  "Lift",
+                  "Parking",
+                  "Power backup",
+                  "Security",
+                  "Gym",
+                  "Swimming pool",
+                  "Garden",
+                  "Clubhouse",
+                ].map((value) => (
+                  <label key={value}>
+                    <input
+                      type="checkbox"
+                      name="amenities"
+                      value={value}
+                      defaultChecked={initial?.amenities?.includes(value)}
+                    />
+                    {value}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </details>
+
+          <p className="post-upload-hint">Upload a video instead of a Reel link if you don&apos;t have one posted yet.</p>
+
           {error && (
             <div className="form-error">
               <CircleAlert size={16} />
@@ -2489,19 +2563,22 @@ function PostForm({
               <i style={{ width: `${progress}%` }} />
             </div>
           )}
-          <div className={marketStyles.postSubmitActions}>
-            {!initial && <button type="submit" name="listing_status" value="preview" className="secondary submit" disabled={busy}>Check listing preview</button>}
-            {!initial && <button type="submit" name="listing_status" value="draft" className="secondary submit" disabled={busy}>
-              {busy && submissionStatus === "draft" ? <Loader2 className="spin" /> : <Check />}
-              {busy && submissionStatus === "draft" ? "Saving draft…" : "Save as draft"}
-            </button>}
-            <button type="submit" name="listing_status" value="pending_review" className="primary submit" disabled={busy}>
-              {busy && submissionStatus === "pending_review" ? <Loader2 className="spin" /> : <Send />} {" "}
-              {busy && submissionStatus === "pending_review" ? (mediaSource === "instagram" ? "Submitting…" : "Uploading…") : initial ? "Resubmit for review" : "Submit for review"}
-            </button>
-          </div>
-        </div>
-      </form>
+
+          <button type="submit" name="listing_status" value="pending_review" className="post-submit-pill" disabled={busy}>
+            {busy && submissionStatus === "pending_review" ? <Loader2 className="spin" /> : null}
+            {busy && submissionStatus === "pending_review" ? (mediaSource === "instagram" ? "Submitting…" : "Uploading…") : initial ? "Resubmit for review" : "Post for free"}
+          </button>
+
+          {!initial && (
+            <div className="post-secondary-actions">
+              <button type="submit" name="listing_status" value="preview" disabled={busy}>Check preview</button>
+              <button type="submit" name="listing_status" value="draft" disabled={busy}>
+                {busy && submissionStatus === "draft" ? "Saving draft…" : "Save as draft"}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
     </section>
   );
 }
@@ -4296,11 +4373,17 @@ export default function Portal() {
     return () => document.removeEventListener("visibilitychange", stop);
   }, []);
   function guarded(next: View) {
+    if (next === "post") {
+      setPublisherSource("direct");
+      setView("post");
+      setMenu(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     if (!session || !profile) {
       setLogin(true);
       return;
     }
-    if (next === "post") setPublisherSource("source");
     setView(next);
     setMenu(false);
   }
@@ -4521,12 +4604,14 @@ export default function Portal() {
           onMyPosts={() => guarded("dashboard")}
           onFeedback={() => setShowFeedback(true)}
         />
-      ) : view === "post" && session ? (
-        editing || instagramImportQueue.length > 0 ? (
+      ) : view === "post" ? (
+        (editing || instagramImportQueue.length > 0) && session ? (
           <PostForm
           key={editing?.id || instagramImportQueue[0]?.id || "new"}
           user={session.user}
           accountType={profile?.account_type}
+          onRequireLogin={() => setLogin(true)}
+          onOpenInstagramImport={() => setPublisherSource("source")}
           initial={editing || undefined}
           instagramReel={instagramImportQueue[0]}
           instagramQueuePosition={instagramQueueTotal - instagramImportQueue.length + 1}
@@ -4558,20 +4643,7 @@ export default function Portal() {
             }
           }}
           />
-        ) : publisherSource === "direct" ? (
-          <PostForm
-            key="direct-new"
-            user={session.user}
-            accountType={profile?.account_type}
-            instagramQueuePosition={1}
-            instagramQueueTotal={1}
-            onDone={() => {
-              void load();
-              setPublisherSource("source");
-              setView("dashboard");
-            }}
-          />
-        ) : (
+        ) : publisherSource === "source" && session ? (
           <InstagramReelPicker
             onClose={() => setView("feed")}
             onDirect={() => setPublisherSource("direct")}
@@ -4583,6 +4655,21 @@ export default function Portal() {
             ownerId={profile?.id || session.user.id}
             listings={mine}
             onEditListing={(listing) => void editRejected(listing)}
+          />
+        ) : (
+          <PostForm
+            key="direct-new"
+            user={session?.user}
+            accountType={profile?.account_type}
+            onRequireLogin={() => setLogin(true)}
+            onOpenInstagramImport={() => setPublisherSource("source")}
+            instagramQueuePosition={1}
+            instagramQueueTotal={1}
+            onDone={() => {
+              void load();
+              setPublisherSource("direct");
+              setView("dashboard");
+            }}
           />
         )
       ) : view === "dashboard" && !session ? (
