@@ -1,19 +1,19 @@
 ---
 name: ReelEstate
 colors:
-  background: '#f8f7fc'
-  surface: '#ffffff'
-  surface-container: '#f3f0fa'
-  on-background: '#35127d'
-  on-surface: '#35127d'
-  on-surface-variant: '#6b6878'
-  outline: '#eae5f5'
-  primary: '#35127d'
-  on-primary: '#ffffff'
-  primary-container: '#e6deff'
-  secondary: '#6d28d9'
-  on-secondary: '#ffffff'
-  tertiary: '#ff5722'
+  background: '#f7f5eb'
+  surface: '#fffdf6'
+  surface-container: '#f1efe3'
+  on-background: '#17392f'
+  on-surface: '#17392f'
+  on-surface-variant: '#66736b'
+  outline: '#deded2'
+  primary: '#17392f'
+  on-primary: '#fffdf6'
+  primary-container: '#e1eadf'
+  secondary: '#2c654e'
+  on-secondary: '#fffdf6'
+  tertiary: '#b84b2b'
   on-tertiary: '#ffffff'
   error: '#a52e28'
 typography:
@@ -70,30 +70,31 @@ spacing:
 
 ## 1. Visual Theme & Atmosphere
 
-ReelEstate is a light, premium real-estate experience with video at its center. The interface should feel inviting and editorial without sacrificing the quick scanning and clear actions people need when comparing homes. A pale lavender-white canvas and crisp white surfaces let property imagery lead; deep violet anchors the brand while coral highlights the most important action.
+The public discovery experience is an inviting, image-led property journal: warm paper surfaces, deep evergreen framing, and small ochre and rust accents. Confident, compact headlines and lightly offset card shadows add character, while uncluttered property facts and direct actions keep browsing practical. The direction takes broad cues from editorial real-estate marketplaces such as FlatX, but keeps ReelEstate's own name, copy, assets, and product behavior.
 
-The interface should feel trustworthy through clarity, not through exaggerated claims. Video moderation can be described as “Video checked” or “ReelEstate reviewed”; never present this as proof of ownership, identity, legal status, or availability. Use generous breathing room around media, property facts, and enquiry actions. Avoid dark video gutters: keep the full portrait video visible over a soft, blurred extension of its poster.
+The warm-paper, evergreen, and rust palette is shared across public discovery, publisher tools, moderation, listing details, catalogues, and legal pages; each surface keeps an information hierarchy suited to its task. Trust comes from transparent review language, not exaggerated claims: “ReelEstate reviewed” must never imply proof of ownership, identity, legal status, or availability. Preserve complete portrait media and make any Instagram playback limitations clear.
 
 ## 2. Color Palette & Roles
 
 ### Primary Foundation
 
-- **Lavender Mist** (`#f8f7fc`) - Main page background.
-- **Clean White** (`#ffffff`) - Cards, forms, and primary content surfaces.
-- **Soft Violet Surface** (`#f3f0fa`) - Subtle grouped areas and input backgrounds.
-- **Lilac Tint** (`#e6deff`) - Selected filters and quiet emphasis.
+- **Warm Paper** (`#f7f5eb`) - Public marketplace background.
+- **Ivory Surface** (`#fffdf6`) - Search, cards, and primary content surfaces.
+- **Oat Surface** (`#f1efe3`) - Quiet section backgrounds and grouped areas.
+- **Soft Sage** (`#e1eadf`) - Muted selection and supportive emphasis.
 
 ### Accent & Interactive
 
-- **Deep Brand Violet** (`#35127d`) - Logo, primary text, navigation, and key actions.
-- **Bright Violet** (`#6d28d9`) - Links, selected states, and secondary actions.
-- **Warm Coral** (`#ff5722`) - Primary publishing and conversion calls to action.
+- **Evergreen** (`#17392f`) - Hero, brand framing, primary text, and navigation.
+- **Leaf Green** (`#2c654e`) - Selected filters, secondary actions, and links.
+- **Kiln Rust** (`#b84b2b`) - High-priority calls to action.
+- **Harvest Ochre** (`#e5c76d`) - Headline highlight, focus ring, and decorative accent.
 
 ### Typography & Text Hierarchy
 
-- **Brand Ink** (`#35127d`) - Headings and primary text.
-- **Muted Violet Gray** (`#6b6878`) - Secondary text and metadata.
-- **Lavender Border** (`#eae5f5`) - Dividers and subtle card outlines.
+- **Evergreen Ink** (`#17392f`) - Headings and primary text.
+- **Quiet Moss Gray** (`#66736b`) - Secondary text and metadata.
+- **Warm Stone Border** (`#deded2`) - Dividers and subtle card outlines.
 
 ### Functional States
 
@@ -118,13 +119,13 @@ The interface should feel trustworthy through clarity, not through exaggerated c
 
 ### Buttons
 
-- Primary actions are warm coral pills with white, bold text and a soft violet/coral shadow.
-- Secondary actions use white or pale-violet surfaces with violet text and a light border.
+- Primary public-marketplace actions use rust with white bold text; highlighted hero actions may use ochre with evergreen text.
+- Secondary actions use ivory or oat surfaces with evergreen text and a warm stone border.
 - Maintain clear disabled, focus, loading, and destructive states; use comfortably large mobile targets.
 
 ### Cards & Containers
 
-- Use white surfaces, lavender hairline borders, 18-24px corners, and restrained violet shadows.
+- Use ivory surfaces, warm stone borders, 14-18px corners, and subtle offset evergreen shadows on marketplace cards.
 - Property cards should make the portrait video prominent without cropping it; keep price, location, and purpose immediately scannable.
 - Use chips for property type, sale/rent, and moderation state, always with readable labels.
 
@@ -132,12 +133,12 @@ The interface should feel trustworthy through clarity, not through exaggerated c
 
 - Use a compact wordmark-led desktop header with clear discovery, owner, and account actions.
 - Use a fixed, clearly labeled bottom navigation on narrow screens where appropriate.
-- The active state uses deep/bright violet; coral is reserved for the main conversion action.
+- The marketplace active state uses evergreen or leaf green; rust is reserved for the main conversion action.
 
 ### Inputs & Forms
 
-- Keep labels visible above fields, use white or soft-violet fills, subtle borders, and rounded corners.
-- Show strong violet focus states and explicit inline validation.
+- Keep labels visible above fields, use ivory fills, subtle warm borders, and rounded corners.
+- Show a clear ochre focus ring and explicit inline validation.
 - Group multi-step upload and onboarding forms into short, scannable sections.
 
 ### Domain-Specific Components
@@ -176,17 +177,18 @@ The interface should feel trustworthy through clarity, not through exaggerated c
 
 ### Language to Use
 
-Premium, video-first Indian real estate; warm editorial confidence; clean light surfaces; complete portrait walkthroughs; transparent review language; responsive and mobile-first.
+Video-first Indian real estate; warm editorial confidence; evergreen hero; paper-like surfaces; image-led property cards; complete portrait walkthroughs; transparent review language; responsive and mobile-first. Use the broad design cues, not FlatX branding, assets, or copy.
 
 ### Color References
 
-- Background: Lavender Mist (`#f8f7fc`)
-- Surface: Clean White (`#ffffff`)
-- Primary: Deep Brand Violet (`#35127d`)
-- Secondary: Bright Violet (`#6d28d9`)
-- CTA: Warm Coral (`#ff5722`)
-- Muted text: Violet Gray (`#6b6878`)
-- Border: Lavender (`#eae5f5`)
+- Background: Warm Paper (`#f7f5eb`)
+- Surface: Ivory (`#fffdf6`)
+- Primary: Evergreen (`#17392f`)
+- Secondary: Leaf Green (`#2c654e`)
+- CTA: Kiln Rust (`#b84b2b`)
+- Accent: Harvest Ochre (`#e5c76d`)
+- Muted text: Quiet Moss Gray (`#66736b`)
+- Border: Warm Stone (`#deded2`)
 
 ### Component Prompts
 
@@ -202,10 +204,10 @@ Premium, video-first Indian real estate; warm editorial confidence; clean light 
 
 **DESIGN SYSTEM (REQUIRED):**
 - Platform: Responsive Web, mobile-first, with a polished 1440px desktop layout
-- Theme: Light, premium, video-first, clear, and trustworthy
-- Background: Lavender Mist (`#f8f7fc`); surfaces Clean White (`#ffffff`)
-- Primary: Deep Brand Violet (`#35127d`); secondary Bright Violet (`#6d28d9`)
-- CTA: Warm Coral (`#ff5722`)
-- Text: Brand Ink (`#35127d`); muted Violet Gray (`#6b6878`)
+- Theme: Editorial, video-first, warm, and trustworthy
+- Background: Warm Paper (`#f7f5eb`); surfaces Ivory (`#fffdf6`)
+- Primary: Evergreen (`#17392f`); secondary Leaf Green (`#2c654e`)
+- CTA: Kiln Rust (`#b84b2b`); accent Harvest Ochre (`#e5c76d`)
+- Text: Evergreen Ink (`#17392f`); muted Quiet Moss Gray (`#66736b`)
 - Font: Plus Jakarta Sans
-- Layout: Centered fluid grid, mobile bottom navigation where appropriate, complete portrait video with blurred fill, and accessible touch targets
+- Layout: Centered fluid grid, mobile bottom navigation where appropriate, complete portrait video, and accessible touch targets

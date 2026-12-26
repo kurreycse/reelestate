@@ -1,4 +1,6 @@
 import Link from "next/link";
+import PublicPageFooter from "../components/PublicPageFooter";
+import PublicPageHeader from "../components/PublicPageHeader";
 
 export const metadata = {
   title: "Privacy Policy | ReelEstate",
@@ -8,13 +10,11 @@ export const metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="legal-shell">
-      <div className="legal-container">
-        <Link href="/" className="legal-back-link">
-          ← Back to home
-        </Link>
-
-        <article className="legal-card">
+    <>
+      <PublicPageHeader />
+      <main className="legal-shell">
+        <div className="legal-container">
+          <article className="legal-card">
           <p className="eyebrow">Privacy Policy</p>
           <h1>Privacy Policy</h1>
           <p className="legal-meta">Effective date: 27 September 2026</p>
@@ -135,13 +135,15 @@ export default function PrivacyPage() {
             </p>
           </section>
 
-          <p className="legal-footer">
-            This policy may be updated from time to time. Continued use of the
-            platform after changes are posted means that you accept the updated
-            policy.
-          </p>
-        </article>
-      </div>
-    </main>
+            <p className="legal-footer">
+              This policy may be updated from time to time. Continued use of the
+              platform after changes are posted means that you accept the updated
+              policy.
+            </p>
+          </article>
+        </div>
+      </main>
+      <PublicPageFooter />
+    </>
   );
 }

@@ -239,6 +239,7 @@ test("Bilaspur and custom localities are available for listing and search", () =
 
 test("marketplace is WhatsApp-first and keeps live inventory distinct from demos", () => {
   const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
   const propertyPage = read("app/property/[id]/page.tsx");
   const enquiry = read("app/property/[id]/EnquiryForm.tsx");
   assert.match(portal, /Send property on WhatsApp/);
@@ -255,6 +256,18 @@ test("marketplace is WhatsApp-first and keeps live inventory distinct from demos
   assert.match(propertyPage, /const images=poster\?/);
   assert.match(propertyPage, /Plot area/);
   assert.match(propertyPage, /What “checked” means/);
+});
+
+test("public marketplace restores its hero and keeps mobile search filters expandable", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /className=\{`app-shell\$\{view === "feed" \? " market-app" : ""\}`\}/);
+  assert.match(portal, /className="market-search-more" aria-expanded=\{showMobileFilters\}/);
+  assert.match(portal, /className=\{`market-search-bar\$\{showMobileFilters \? " is-expanded" : ""\}`\}/);
+  assert.match(styles, /\.app-shell\.market-app\{--ink:#17392f/);
+  assert.match(styles, /\.market-app \.market-hero-row\{display:grid!important/);
+  assert.match(styles, /\.market-search-bar:not\(\.is-expanded\) \.market-search-query/);
+  assert.match(styles, /\.market-search-bar\.is-expanded \.market-search-more svg/);
 });
 
 test("Instagram handles provide public broker catalogues with private phone access", () => {

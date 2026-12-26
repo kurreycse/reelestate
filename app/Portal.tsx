@@ -60,7 +60,7 @@ import { appConfig } from "../lib/config";
 import marketStyles from "./marketplace.module.css";
 import DeleteAccountAction from "./user-account-delete/DeleteAccountAction";
 
-type View = "feed" | "post" | "dashboard" | "admin";
+type View = "feed" | "post" | "dashboard" | "admin" | "welcome";
 
 const INSTAGRAM_TOKEN_KEY = "reelestate-instagram-access-token";
 const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
@@ -243,7 +243,6 @@ async function submissionError(error: unknown, fallback = "The property could no
 }
 function LoginModal({ onClose, onProfileComplete, resumeProfile = false, initialPhone = "" }: { onClose: () => void; onProfileComplete: (profile: Profile) => void; resumeProfile?: boolean; initialPhone?: string }) {
   const [busyAction, setBusyAction] = useState<"none" | "send" | "verify">("none");
-  const [consentAccepted, setConsentAccepted] = useState(false);
   const [error, setError] = useState("");
   const [mobile, setMobile] = useState(() => initialPhone.replace(/\D/g, "").slice(-10));
   const [otp, setOtp] = useState("");
@@ -344,53 +343,97 @@ function LoginModal({ onClose, onProfileComplete, resumeProfile = false, initial
   return (
     <div className="login-screen-backdrop" role="presentation">
       <section className="login-screen" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-        <header className="login-header">
-          <button type="button" className="login-brand" onClick={onClose}><span><Building2 /></span><b>ReelEstate</b></button>
-          <button type="button" className="login-back" onClick={onClose}><ArrowLeft /> Back to Discover</button>
+        <header className="public-page-header login-public-header">
+          <button type="button" className="public-page-brand" onClick={() => window.location.assign("/")}>ReelEstate</button>
+          <nav aria-label="Main navigation">
+            <button type="button" onClick={() => window.location.assign("/")}>Discover</button>
+            <button type="button" onClick={() => window.location.assign("/?view=post")}>Post for free</button>
+            <button type="button" onClick={() => window.location.assign("/?view=dashboard")}>My posts</button>
+            <button type="button" onClick={() => window.location.assign("/?view=feedback")}>Feedback</button>
+            <button type="button" className="public-page-login" aria-current="page" onClick={() => window.location.assign("/?view=login")}>Log in</button>
+          </nav>
         </header>
         <main className="login-content">
-          <section className="login-promo">
-            <div className="login-promo-copy"><span><i /> REAL ESTATE, IN MOTION</span><h2>See the property<br />before you visit.</h2><p>Watch real walkthroughs or share a video of your own property.</p></div>
-            <div className="login-showcase"><div className="login-showcase-image"/><span className="login-showcase-pill"><Play fill="currentColor" /> Property walkthrough</span><span className="login-showcase-caption">Illustrative preview</span></div>
-            <div className="login-promo-highlights"><span><Play fill="currentColor" /> Video walkthroughs</span><span><Plus /> Free publishing</span></div>
+          <section className="login-promo" aria-label="Property video showcase">
+            <div className="login-showcase"><div className="login-showcase-image" /></div>
           </section>
           <div className="login-signin-area">
-          <div className="login-card">
-            <div className="login-intro">
-              <span className="login-kicker"><Phone /> MOBILE SIGN-IN</span>
-              <h1 id="auth-title">{profileSetup ? "Set up your profile" : otpSent ? "Verify your number" : "Log in to ReelEstate"}</h1>
-              <p>{profileSetup ? "Your number is verified. Add a few details to finish creating your ReelEstate account." : otpSent ? `Enter the 6-digit code sent to ${phone}.` : "Use your mobile number to continue. One login for buyers and creators."}</p>
-            </div>
-            {profileSetup ? <form onSubmit={completeProfile}>
-              <div className="login-onboarding-fields">
-                <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={80} required /></label>
-                <label>Last name<input autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} maxLength={80} required /></label>
-                <label>Email address <small>(optional)</small><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} /></label>
-                <label>Instagram ID <small>(optional)</small><input value={instagramId} onChange={(event) => setInstagramId(event.target.value.replace(/^@/, ""))} placeholder="yourusername" maxLength={30} pattern="[A-Za-z0-9._]{1,30}" /></label>
+          {!otpSent && !profileSetup ? (
+            <div className="login-card">
+              <div className="login-intro">
+                <h1 id="auth-title">Log in with mobile</h1>
+                <p>Enter your mobile number and we&apos;ll send you a one-time code.</p>
               </div>
-              <label className="login-onboarding-role">How will you use ReelEstate?
-                <div className="login-onboarding-role-grid">{([ ["buyer", "Browse homes"], ["owner", "Property owner"], ["broker", "Broker / agent"], ["builder", "Builder"] ] as const).map(([value, label]) => <button type="button" key={value} className={accountType === value ? "selected" : ""} onClick={() => setAccountType(value)}>{label}</button>)}</div>
-              </label>
-              {accountType !== "buyer" && <label className="login-onboarding-city">Operating city<select value={operatingCity} onChange={(event) => setOperatingCity(event.target.value as SupportedCity)}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>}
-              <p className="login-delivery"><ShieldCheck /> Your verified mobile number {phone} will be linked to this profile.</p>
-              <button type="submit" className="login-otp-button" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Saving profile…" : "Finish setup"}<span aria-hidden="true">→</span></button>
-            </form> : !otpSent ? <form onSubmit={sendOtp}>
-              <div className="login-field-heading"><label htmlFor="login-mobile">Mobile Number</label><span>One Login for Buyers &amp; Creators</span></div>
-              <div className="login-phone-row"><span className="login-country"><span aria-hidden="true">🇮🇳</span> +91 <ChevronDown /></span><input id="login-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" minLength={10} maxLength={10} required /></div>
-              <p className="login-delivery"><ShieldCheck /> We&apos;ll send a 6-digit verification code via SMS &amp; WhatsApp.</p>
-              <div className="login-consent"><input id="login-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} /><label htmlFor="login-consent">By clicking here you accept <Link href="/terms-conditions">Terms &amp; Conditions</Link></label></div>
-              <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || !consentAccepted || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Continue with OTP"}<span aria-hidden="true">→</span></button>
-            </form> : <form onSubmit={verifyOtp}>
-              <label className="login-otp-label">6-digit verification code<div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
-              <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Verifying…" : "Verify & Continue"}<span aria-hidden="true">→</span></button>
-              <div className="login-otp-links"><button type="button" disabled={busy} onClick={() => { setOtp(""); setOtpSent(false); setError(""); }}>Change mobile number</button><button type="button" disabled={busy} onClick={() => void sendOtp()}>Resend code</button></div>
-            </form>}
-            {!isSupabaseConfigured && <p role="alert">Sign-in is temporarily unavailable.</p>}
-            {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
-          </div>
+              <form onSubmit={sendOtp}>
+                <div className="login-field-heading"><label htmlFor="login-mobile">Mobile number</label></div>
+                <div className="login-phone-row"><span className="login-country">+91</span><input id="login-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" minLength={10} maxLength={10} required /></div>
+                <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Send one-time code"}</button>
+                <p className="login-delivery">We&apos;ll text a 6-digit code to this number. Standard messaging rates may apply.</p>
+                <p className="login-consent">By continuing you agree to our <Link href="/terms">Terms of Use</Link> and <Link href="/privacy">Privacy Policy</Link>.</p>
+              </form>
+              {!isSupabaseConfigured && <p role="alert">Sign-in is temporarily unavailable.</p>}
+              {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+            </div>
+          ) : (
+            <div className="verify-card-wrap">
+              <div className="login-intro">
+                <h1 id="auth-title">{profileSetup ? "Set up your profile" : "Verify your number"}</h1>
+                <p>{profileSetup ? "Your number is verified. Tell us a little about yourself." : "We sent a code by text message. Enter it, then tell us a little about yourself."}</p>
+              </div>
+              <div className="verify-steps" aria-label="Verification steps">
+                <span className={!otpSent && !profileSetup ? "is-active" : ""}>1 Mobile number</span>
+                <span className={otpSent && !profileSetup ? "is-active" : ""}>2 Verify code</span>
+                <span className={profileSetup ? "is-active" : ""}>3 Your profile</span>
+              </div>
+              {!profileSetup ? (
+                <form className="verify-panel" onSubmit={verifyOtp}>
+                  <h2>Enter the 6-digit code</h2>
+                  <p className="verify-sub">Sent to {phone}</p>
+                  <label className="login-otp-label"><span className="sr-only">6-digit verification code</span><div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
+                  {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+                  <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : null}{busy ? "Verifying…" : "Verify and continue"}</button>
+                  <div className="login-otp-links"><button type="button" disabled={busy} onClick={() => { setOtp(""); setOtpSent(false); setError(""); }}>Change mobile number</button><button type="button" disabled={busy} onClick={() => void sendOtp()}>Resend code</button></div>
+                </form>
+              ) : (
+                <form className="verify-panel" onSubmit={completeProfile}>
+                  <h2>Set up your profile</h2>
+                  <div className="login-onboarding-role">
+                    <span>I&apos;m joining as</span>
+                    <div className="login-onboarding-role-grid">{([ ["buyer", "Buyer"], ["owner", "Owner"], ["broker", "Broker"], ["builder", "Builder"] ] as const).map(([value, label]) => <button type="button" key={value} className={accountType === value ? "selected" : ""} onClick={() => setAccountType(value)}>{label}</button>)}</div>
+                  </div>
+                  <div className="login-onboarding-fields">
+                    <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="Sample name" maxLength={80} required /></label>
+                    <label>Last name<input autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="Last name" maxLength={80} required /></label>
+                    <label>Email (optional)<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" maxLength={254} /></label>
+                    <label>Instagram ID (optional)<input value={instagramId} onChange={(event) => setInstagramId(event.target.value.replace(/^@/, ""))} placeholder="@your_handle" maxLength={30} pattern="[A-Za-z0-9._]{1,30}" /></label>
+                  </div>
+                  {accountType !== "buyer" && <label className="login-onboarding-city">Operating city (for owners and brokers)<select value={operatingCity} onChange={(event) => setOperatingCity(event.target.value as SupportedCity)}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>}
+                  {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+                  <button type="submit" className="verify-save-button" disabled={busy}>{busy ? <Loader2 className="spin" /> : null}{busy ? "Saving profile…" : "Save profile"}</button>
+                </form>
+              )}
+            </div>
+          )}
           <button type="button" className="login-guest" onClick={onClose}>Just looking? <b>Explore as guest <span aria-hidden="true">↗</span></b></button>
           </div>
         </main>
+        <footer className="portal-footer login-page-footer">
+          <div className="portal-footer-main">
+            <div>
+              <button type="button" className="portal-footer-brand" onClick={() => window.location.assign("/")}>ReelEstate</button>
+              <p>Property discovery through short video walkthroughs.</p>
+            </div>
+            <nav aria-label="Footer navigation">
+              <button type="button" onClick={() => window.location.assign("/")}>Discover</button>
+              <button type="button" onClick={() => window.location.assign("/?view=post")}>Post for free</button>
+              <button type="button" onClick={() => window.location.assign("/?view=dashboard")}>My posts</button>
+              <button type="button" onClick={() => window.location.assign("/?view=feedback")}>Feedback</button>
+              <button type="button" onClick={() => window.location.assign("/privacy")}>Privacy Policy</button>
+              <button type="button" onClick={() => window.location.assign("/terms")}>Terms of Use</button>
+            </nav>
+          </div>
+          <p className="portal-footer-note">Listings are reviewed before publication. Ownership, contact identity and availability are not independently verified, so confirm details with the poster before you visit or pay.</p>
+        </footer>
       </section>
     </div>
   );
@@ -430,9 +473,48 @@ function ProfileModal({ profile, onClose, onSaved, onDeleted, onReviewApprovals,
 }
 
 function FeedbackModal({ onClose, listing, onUpload }: { onClose: () => void; listing?: Listing; onUpload?: () => void }) {
-  const isTestReel=Boolean(listing);const [rating,setRating]=useState(0);const [category,setCategory]=useState(isTestReel?"property_search":"general");const [message,setMessage]=useState("");const [email,setEmail]=useState("");const [mobile,setMobile]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [sent,setSent]=useState(false);
+  const isTestReel=Boolean(listing);const [rating,setRating]=useState(5);const [category,setCategory]=useState(isTestReel?"property_search":"general");const [message,setMessage]=useState("");const [email,setEmail]=useState("");const [mobile,setMobile]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [sent,setSent]=useState(false);
   async function submit(event:FormEvent){event.preventDefault();if(!rating){setError("Please select a rating.");return}setBusy(true);setError("");const storedMessage=isTestReel?`[Test reel ${listing?.id}: ${listing?.title}] ${message}`:message;const {error}=await supabase.functions.invoke("submit-feedback",{body:{rating,category:isTestReel?"property_search":category,message:storedMessage,email,mobile,website:""}});setBusy(false);if(!error){setSent(true);return}let code="";try{code=String(((await (error as {context?:Response}).context?.clone().json())as{error?:string})?.error||"")}catch{/* invalid error response */}if(code==="rate_limit_exceeded")setError("Too many feedback attempts were made from this connection. Please try again in one hour.");else if(code==="invalid_feedback")setError("Please enter a rating, at least 3 characters of feedback, and a valid email or mobile number if provided.");else if(code==="origin_not_allowed")setError("Feedback is not enabled for this website address.");else setError("Your feedback could not be sent right now. Please try again.")}
-  return <div className="modal-backdrop" role="presentation"><div className="auth-modal feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedback-title"><button className="icon-btn close" onClick={onClose} aria-label="Close"><X/></button><div className="brand-mark"><MessageSquare/></div><span className="eyebrow">{isTestReel?"Test property reel":"Help us improve"}</span><h2 id="feedback-title">{isTestReel?"Did you like this idea?":"Send feedback"}</h2>{sent?<div className="feedback-thanks"><Check/><h3>Thank you!</h3><p>{isTestReel?"Your rating and feedback have been recorded. Upload your own property reels for free.":"Your feedback has been received."}</p>{isTestReel&&onUpload?<button className="primary full" onClick={onUpload}><Plus/> Upload my reel for free</button>:<button className="primary full" onClick={onClose}>Done</button>}</div>:<form onSubmit={submit}>{isTestReel&&<p className="modal-intro">This is a test listing. Please rate the idea and tell us what you liked or what we should improve.</p>}<fieldset className="rating-field"><legend>{isTestReel?"Rate this idea":"How was your experience?"} *</legend><div>{[1,2,3,4,5].map(value=><button type="button" key={value} className={rating===value?"selected":""} onClick={()=>setRating(value)} aria-label={`${value} out of 5`}>{value}</button>)}</div></fieldset>{!isTestReel&&<label>Feedback about<select value={category} onChange={(e)=>setCategory(e.target.value)}><option value="general">General experience</option><option value="property_search">Finding properties</option><option value="posting">Posting a property</option><option value="account">Account or login</option><option value="bug">Something is not working</option></select></label>}<label>{isTestReel?"What did you think?":"Your comments"}<textarea value={message} onChange={(e)=>setMessage(e.target.value)} required minLength={3} maxLength={isTestReel?1800:2000} placeholder={isTestReel?"Tell us what you liked about the idea or what could be better.":"Tell us what worked well or what we can improve."}/></label><label>Email (optional)<input type="email" value={email} onChange={(e)=>setEmail(e.target.value)} maxLength={254} placeholder="For a reply from our team"/></label><label>Mobile number (optional)<input value={mobile} onChange={(e)=>setMobile(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={20} placeholder="For a callback from our team"/></label>{error&&<div className="form-error" role="alert"><CircleAlert size={16}/>{error}</div>}<button className="primary full" disabled={busy}>{busy?<Loader2 className="spin"/>:<Send/>}{busy?"Sending…":"Submit rating & feedback"}</button></form>}</div></div>;
+  return <div className="modal-backdrop" role="presentation"><div className="auth-modal feedback-modal feedback-redesign" role="dialog" aria-modal="true" aria-labelledby="feedback-title"><button className="icon-btn close" onClick={onClose} aria-label="Close"><X/></button>
+    <div className="feedback-split">
+      <div className="feedback-split-copy">
+        <h2 id="feedback-title">{isTestReel ? "Did you like this idea?" : "Tell us what would make ReelEstate better"}</h2>
+        <p>{isTestReel ? "This is a test listing. Please rate the idea and tell us what you liked or what we should improve." : "Every message is read by the team. Ideas, problems and praise are all welcome."}</p>
+        <small>Please don&apos;t share passwords, bank details or ID documents here.</small>
+      </div>
+      <div className="feedback-split-card">
+        <h3>Send feedback</h3>
+        {sent ? (
+          <div className="feedback-thanks"><Check/><h3>Thank you!</h3><p>{isTestReel?"Your rating and feedback have been recorded. Upload your own property reels for free.":"Your feedback has been received."}</p>{isTestReel&&onUpload?<button className="primary full" onClick={onUpload}><Plus/> Upload my reel for free</button>:<button className="primary full" onClick={onClose}>Done</button>}</div>
+        ) : (
+          <form onSubmit={submit}>
+            {!isTestReel ? (
+              <div className="feedback-topic-group">
+                <span>What is it about?</span>
+                <div className="feedback-topic-pills">
+                  {[["general","Idea"],["bug","Problem"],["posting","Other"]].map(([value,label])=>(
+                    <button type="button" key={value} className={category===value?"selected":""} onClick={()=>setCategory(value)}>{label}</button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <fieldset className="rating-field"><legend>Rate this idea *</legend><div>{[1,2,3,4,5].map(value=><button type="button" key={value} className={rating===value?"selected":""} onClick={()=>setRating(value)} aria-label={`${value} out of 5`}>{value}</button>)}</div></fieldset>
+            )}
+            <label>{isTestReel?"What did you think?":"Your message"}<textarea value={message} onChange={(e)=>setMessage(e.target.value)} required minLength={3} maxLength={isTestReel?1800:2000} placeholder={isTestReel?"Tell us what you liked about the idea or what could be better.":"Tell us what you noticed or what you'd like to see."}/></label>
+            <div className="feedback-optional-row">
+              <span>Name and email are optional</span>
+              <div className="form-grid two">
+                <input aria-label="Mobile number (optional)" value={mobile} onChange={(e)=>setMobile(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={20} placeholder="Name / mobile"/>
+                <input aria-label="Email (optional)" type="email" value={email} onChange={(e)=>setEmail(e.target.value)} maxLength={254} placeholder="Email"/>
+              </div>
+            </div>
+            {error&&<div className="form-error" role="alert"><CircleAlert size={16}/>{error}</div>}
+            <button className="primary full" disabled={busy}>{busy?<Loader2 className="spin"/>:null}{busy?"Sending…":"Send feedback"}</button>
+          </form>
+        )}
+      </div>
+    </div>
+  </div></div>;
 }
 
 function StaffMfaModal({ onVerified }: { onVerified: () => void }) {
@@ -811,7 +893,133 @@ function PropertyTile({
   );
 }
 
-function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
+function PortalFooter({
+  onDiscover,
+  onPost,
+  onMyPosts,
+  onFeedback,
+}: {
+  onDiscover: () => void;
+  onPost: () => void;
+  onMyPosts: () => void;
+  onFeedback: () => void;
+}) {
+  return (
+    <footer className="portal-footer">
+      <div className="portal-footer-main">
+        <div>
+          <button type="button" className="portal-footer-brand" onClick={onDiscover}>
+            ReelEstate
+          </button>
+          <p>Property discovery through short video walkthroughs.</p>
+        </div>
+        <nav aria-label="Footer navigation">
+          <button type="button" onClick={onDiscover}>Discover</button>
+          <button type="button" onClick={onPost}>Post for free</button>
+          <button type="button" onClick={onMyPosts}>My posts</button>
+          <button type="button" onClick={onFeedback}>Feedback</button>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Use</a>
+        </nav>
+      </div>
+      <p className="portal-footer-note">
+        Listings are reviewed before publication. Ownership, contact identity and
+        availability are not independently verified, so confirm details with the
+        poster before you visit or pay.
+      </p>
+    </footer>
+  );
+}
+
+function ListingPreviewCard({
+  listing,
+  onDummyAction,
+}: {
+  listing: Listing;
+  onDummyAction: () => void;
+}) {
+  const [shortlisted, setShortlisted] = useState(false);
+  const previewIndex = [...listing.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 20;
+  const posterIndex = isDummyListing(listing) ? listing.poster_index : previewIndex;
+  const mediaStyle = listing.poster_url
+    ? { backgroundImage: `url("${listing.poster_url}")`, backgroundPosition: "center", backgroundSize: "cover" }
+    : {
+        backgroundImage: "url('/property-reel-contact-sheet.png')",
+        backgroundPosition: `${(posterIndex % 5) * 25}% ${Math.floor(posterIndex / 5) * 33.333}%`,
+        backgroundSize: "500% 400%",
+      };
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      setShortlisted(saved.includes(listing.id));
+    } catch {
+      setShortlisted(false);
+    }
+  }, [listing.id]);
+
+  function toggleShortlist() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      const next = shortlisted
+        ? saved.filter((id) => id !== listing.id)
+        : [...new Set([...saved, listing.id])];
+      localStorage.setItem("reelestate-shortlist-v1", JSON.stringify(next));
+    } catch {
+      // Keep the preview usable if browser storage is unavailable.
+    }
+    setShortlisted((value) => !value);
+  }
+
+  const dummy = isDummyListing(listing);
+  return (
+    <article className="listing-preview-card">
+      <div className="listing-preview-media" style={mediaStyle}>
+        {dummy ? (
+          <button type="button" className="listing-preview-open" onClick={onDummyAction} aria-label={`View ${listing.title}`} />
+        ) : (
+          <a className="listing-preview-open" href={`/property/${listing.id}`} aria-label={`View ${listing.title}`} />
+        )}
+        <button
+          type="button"
+          className={`listing-preview-save${shortlisted ? " is-saved" : ""}`}
+          onClick={toggleShortlist}
+          aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"}
+          aria-pressed={shortlisted}
+        >
+          <Heart fill={shortlisted ? "currentColor" : "none"} />
+        </button>
+      </div>
+      <div className="listing-preview-copy">
+        <h3>
+          {dummy ? (
+            <button type="button" onClick={onDummyAction}>{listing.title}</button>
+          ) : (
+            <a href={`/property/${listing.id}`}>{listing.title}</a>
+          )}
+        </h3>
+        <p>{listing.city} · {listing.property_type}</p>
+        <small>Video walkthrough · Shortlist to save</small>
+      </div>
+    </article>
+  );
+}
+
+function Marketplace({
+  activeFeedTab,
+  onRequireLogin,
+  onDiscover,
+  onPost,
+  onMyPosts,
+  onFeedback,
+}: {
+  onRequireLogin: () => void;
+  onDiscover: () => void;
+  onPost: () => void;
+  onMyPosts: () => void;
+  onFeedback: () => void;
+  activeFeedTab: "home" | "explore";
+}) {
   const PAGE_SIZE = 18;
   const [items, setItems] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -829,34 +1037,9 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [area, setArea] = useState("all");
   const [furnishing, setFurnishing] = useState("all");
   const [postedBy, setPostedBy] = useState("all");
-  const [showAllFilters, setShowAllFilters] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [databaseLocalitiesByCity, setDatabaseLocalitiesByCity] = useState<Record<string, string[]>>({});
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
-  const cities = Object.keys(CITY_LOCALITIES) as SupportedCity[];
-  const databaseLocalities = city === "all" ? [] : databaseLocalitiesByCity[city] || [];
-  const localities = useMemo(
-    () =>
-      city === "all"
-        ? []
-        : Array.from(
-            new Set([
-              ...CITY_LOCALITIES[city as SupportedCity],
-              ...databaseLocalities,
-            ]),
-          ).sort((a, b) => a.localeCompare(b)),
-    [databaseLocalities, city],
-  );
-  const availableLocalities = useMemo(() => {
-    const listingLocalities = items
-      .filter((item) => city === "all" || item.city === city)
-      .map((item) => item.locality)
-      .filter(Boolean);
-    return Array.from(new Set([
-      ...(city === "all" ? [] : localities),
-      ...listingLocalities,
-    ])).sort((a, b) => a.localeCompare(b));
-  }, [city, items, localities]);
-  const searchPropertyTypes = ["Apartment", "Villa", "Independent house", "Plot", "Commercial"];
   const fetchPage = useCallback(
     async (reset: boolean, cursor?: Listing) => {
       if (reset) setLoading(true);
@@ -1043,244 +1226,481 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     return true;
   }), [items, searchQuery, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
   const featuredListing = items[0];
-  const propertyTypes = [
-    { value: "all", label: "All properties" },
-    { value: "Apartment", label: "Apartments" },
-    { value: "Villa", label: "Villas" },
-    { value: "Independent house", label: "Independent houses" },
-    { value: "Plot", label: "Plots" },
+  const discoveryTypes = [
+    { value: "Apartment", label: "Apartment" },
+    { value: "Independent house", label: "House" },
+    { value: "Plot", label: "Plot" },
+    { value: "Commercial", label: "Shop" },
   ];
-  return (
-    <section className="marketplace">
-      <div className="market-hero">
-        <div className="market-hero-row">
-          <div className="market-hero-copy">
-            <span className="market-kicker"><Play fill="currentColor" /> Real estate, in motion</span>
-            <h1>See the property.<br /><em>before you visit.</em></h1>
-            <p>A better feel for your next home. Watch real walkthroughs, shortlist your favourites, and connect directly.</p>
-            <span className="market-review-note"><Check /> Every live listing is reviewed before publication.</span>
-          </div>
-          <article className="market-featured">
-            <div className={`market-featured-photo${featuredListing?.poster_url ? "" : " use-contact-sheet"}`} style={featuredListing?.poster_url
-              ? { backgroundImage: `url("${featuredListing.poster_url}")` }
-              : { backgroundImage: "url('/property-reel-contact-sheet.png')", backgroundPosition: "100% 0" }} />
-            <div className="market-featured-shade" />
-            <span className="market-featured-pill"><Play fill="currentColor" /> A home, not just a photo.</span>
-            {featuredListing && !isDummyListing(featuredListing)
-              ? <a className="market-featured-play" href={`/property/${featuredListing.id}`} aria-label="Watch featured property"><Play fill="currentColor" /></a>
-              : <button className="market-featured-play" type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })} aria-label="Explore property videos"><Play fill="currentColor" /></button>}
-            <div className="market-featured-caption">
-              <div><b>{featuredListing?.title || "Step inside your next chapter."}</b><span>{featuredListing ? `${featuredListing.locality}, ${featuredListing.city}` : "Real spaces. A whole new perspective."}</span></div>
-              <a href={featuredListing && !isDummyListing(featuredListing) ? `/property/${featuredListing.id}` : "#property-reels"}>Watch a reel <ArrowLeft className="market-arrow-up" /></a>
+  const selectPropertyType = (value: string) => {
+    setType(value);
+    setSelectedSearchOptions((current) => current.filter((option) => !option.startsWith("property:")));
+  };
+  const openDiscover = () => {
+    onDiscover();
+  };
+  const selectLocalityCard = (cityName: SupportedCity, localityName: string) => {
+    setCity(cityName);
+    const knownLocalities = [
+      ...CITY_LOCALITIES[cityName],
+      ...(databaseLocalitiesByCity[cityName] || []),
+    ];
+    if (knownLocalities.includes(localityName)) {
+      setLocality(localityName);
+      setSearchQuery("");
+    } else {
+      setLocality("all");
+      setSearchQuery(localityName);
+    }
+    setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
+    openDiscover();
+  };
+  const selectCityCard = (cityName: SupportedCity) => {
+    setCity(cityName);
+    setLocality("all");
+    setSearchQuery("");
+    setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
+    openDiscover();
+  };
+  const popularLocalities: { city: SupportedCity; items: string[] }[] = [
+    { city: "Raipur", items: ["Shankar Nagar", "Pandri", "Telibandha", "Devendra Nagar"] },
+    { city: "Bilaspur", items: ["Vyapar Vihar", "Sarkanda", "Link Road", "Seepat Road"] },
+    { city: "Bangalore", items: ["Whitefield", "Koramangala", "Indiranagar", "HSR Layout"] },
+  ];
+  const cityHighlights: { city: SupportedCity; subtitle: string; position: string }[] = [
+    { city: "Raipur", subtitle: "Video walkthroughs in the capital", position: "0% 0%" },
+    { city: "Bilaspur", subtitle: "Homes and plots across the city", position: "25% 0%" },
+    { city: "Bangalore", subtitle: "From apartments to independent homes", position: "50% 33.333%" },
+  ];
+  if (activeFeedTab === "explore") {
+    return (
+      <section className="marketplace market-discovery">
+        <div className="discovery-inner">
+          <div className="discovery-page-heading">
+            <div>
+              <h1>Discover properties</h1>
+              <p>Watch the walkthrough first, then shortlist what fits.</p>
             </div>
-          </article>
-        </div>
-        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" }); }}>
-          <div className="market-purpose-tabs" role="group" aria-label="Looking to buy or rent">
-            <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy a home</button>
-            <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent a home</button>
-          </div>
-          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
-          <label className="market-search-select market-instagram-search"><span>Instagram ID or keyword</span><input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="@username or property" maxLength={120} /></label>
-          <div className="market-search-query">
-            <span>Locality or property <small>Select all that apply</small></span>
-            <div className="market-multiselect-list" role="group" aria-label="Select localities and property types">
-              <div className="market-option-group"><b>Localities{city !== "all" ? ` in ${city}` : ""}</b><div>{availableLocalities.length ? availableLocalities.map((value) => { const option = `locality:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setLocality("all"); setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option]); }}>{value}</button>; }) : <small>{city === "all" ? "Choose a city to see localities" : "No localities available"}</small>}</div></div>
-              <div className="market-option-group"><b>Property type</b><div>{searchPropertyTypes.map((value) => { const option = `property:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option])}>{value}</button>; })}</div></div>
-            </div>
-          </div>
-          <label className="market-search-select market-budget"><span>Budget</span><select value={budget} onChange={(e) => setBudget(e.target.value)}><option value="all">Any budget</option><option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option><option value="mid">{purpose === "rent" ? "₹25k–₹50k" : "₹1 Cr–₹3 Cr"}</option><option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option></select></label>
-          <button className="market-search-submit" type="submit">Find {selectedSearchOptions.length ? `(${selectedSearchOptions.length})` : "a property"} <Search /></button>
-        </form>
-          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}>{value} <ArrowLeft /></button>)}</div>
-      </div>
-      <section className="market-properties" aria-labelledby="property-reels">
-      <div className="results-head" id="property-reels">
-        <div><span className="eyebrow">{city === "all" ? "ReelEstate · Reviewed homes" : `${city} · Chhattisgarh`}</span><h2>{city === "all" ? "Verified homes with video tours" : `Verified homes in ${city}`}</h2><p className="results-subtitle">{visibleItems.length.toLocaleString("en-IN")} reviewed {visibleItems.length === 1 ? "listing" : "listings"} to help you explore before you visit.</p></div>
-        <div className="market-results-meta"><span>{visibleItems.length.toLocaleString("en-IN")} {visibleItems.length === 1 ? "property" : "properties"}</span><span className="newest-label">Newest first</span></div>
-      </div>
-      <div className="market-property-tools">
-        <div className="market-property-chips" aria-label="Quick property type filters">{propertyTypes.map((option) => <button type="button" key={option.value} className={(type === option.value ? "selected" : "")} onClick={() => setType(option.value)}>{option.label}</button>)}</div>
-        <button type="button" className={`market-all-filters${showAllFilters ? " selected" : ""}`} aria-expanded={showAllFilters} onClick={() => setShowAllFilters((value) => !value)}><SlidersHorizontal /> All filters</button>
-      </div>
-      <div className={`filter-row${showAllFilters ? " is-open" : ""}`} aria-label="Property filters">
-        <span>
-          <SlidersHorizontal /> Filters
-        </span>
-        <select
-          value={purpose}
-          onChange={(e) => {
-            setPurpose(e.target.value);
-            setBudget("all");
-          }}
-          aria-label="Purpose"
-        >
-          <option value="all">Buy or rent</option>
-          <option value="sale">Buy</option>
-          <option value="rent">Rent</option>
-        </select>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          aria-label="Property type"
-        >
-          <option value="all">Property type</option>
-          <option>Apartment</option>
-          <option>Villa</option>
-          <option>Independent house</option>
-          <option>Plot</option>
-          <option>Commercial</option>
-        </select>
-        <select
-          value={city}
-          onChange={(e) => {
-            setCity(e.target.value);
-            setLocality("all");
-          }}
-          aria-label="City"
-        >
-          <option value="all">All cities</option>
-          {cities.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <select
-          value={locality}
-          onChange={(e) => setLocality(e.target.value)}
-          aria-label="Locality"
-          disabled={city === "all"}
-        >
-          <option value="all">
-            {city === "all" ? "Select city first" : "All localities"}
-          </option>
-          {localities.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-        <select
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-          aria-label="Budget"
-        >
-          <option value="all">Any budget</option>
-          <option value="low">
-            {purpose === "rent" ? "Under ₹25k" : "Under ₹1 Cr"}
-          </option>
-          <option value="mid">
-            {purpose === "rent" ? "₹25k – ₹50k" : "₹1 Cr – ₹3 Cr"}
-          </option>
-          <option value="high">
-            {purpose === "rent" ? "Above ₹50k" : "Above ₹3 Cr"}
-          </option>
-        </select>
-        <select
-          value={bedrooms}
-          onChange={(e) => setBedrooms(e.target.value)}
-          aria-label="Bedrooms"
-        >
-          <option value="all">Any BHK</option>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <option key={value} value={value}>
-              {value} BHK
-            </option>
-          ))}
-        </select>
-        <select
-          value={area}
-          onChange={(e) => setArea(e.target.value)}
-          aria-label="Area"
-        >
-          <option value="all">Any area</option>
-          <option value="small">Under 1,000 sq.ft.</option>
-          <option value="mid">1,000–2,000 sq.ft.</option>
-          <option value="large">Above 2,000 sq.ft.</option>
-        </select>
-        <select
-          value={furnishing}
-          onChange={(e) => setFurnishing(e.target.value)}
-          aria-label="Furnishing"
-        >
-          <option value="all">Any furnishing</option>
-          <option value="unfurnished">Unfurnished</option>
-          <option value="semi_furnished">Semi-furnished</option>
-          <option value="fully_furnished">Fully furnished</option>
-        </select>
-        <select
-          value={postedBy}
-          onChange={(e) => setPostedBy(e.target.value)}
-          aria-label="Posted by"
-        >
-          <option value="all">Posted by anyone</option>
-          <option value="owner">Owner</option>
-          <option value="broker">Broker</option>
-          <option value="builder">Builder</option>
-        </select>
-        <button className="clear-filters" onClick={clear}>
-          Clear all
-        </button>
-      </div>
-      {loading ? (
-        <div className="market-loading">
-          <Loader2 className="spin" /> Loading properties…
-        </div>
-      ) : loadError && !visibleItems.length ? (
-        <div className="empty-panel">
-          <CircleAlert />
-          <h2>Unable to load properties</h2>
-          <p>{loadError}</p>
-          <button className="primary" onClick={() => void fetchPage(true)}>
-            Try again
-          </button>
-        </div>
-      ) : visibleItems.length ? (
-        <>
-          <div className="property-grid">
-            {visibleItems.map((x) => (
-              <PropertyTile
-                key={x.id}
-                listing={x}
-                onRequireLogin={onRequireLogin}
-                onDummyAction={() => setFeedbackListing(x)}
-              />
-            ))}
-          </div>
-          {hasMore && (
-            <div className="load-more">
+            <div className="discovery-heading-meta">
+              <span className="discovery-count-line">
+                {visibleItems.length} walkthrough{visibleItems.length === 1 ? "" : "s"} · Newest first
+              </span>
               <button
-                className="primary"
-                disabled={loadingMore}
-                onClick={() => void fetchPage(false, items.at(-1))}
+                type="button"
+                className="discovery-filter-toggle"
+                aria-expanded={showMobileFilters}
+                onClick={() => setShowMobileFilters((value) => !value)}
               >
-                {loadingMore ? <Loader2 className="spin" /> : <ChevronDown />}
-                {loadingMore ? "Loading…" : "Load more properties"}
+                <SlidersHorizontal /> {showMobileFilters ? "Hide filters" : "Filters"}
               </button>
             </div>
-          )}
-          {loadError && <p className="pagination-error">{loadError}</p>}
-        </>
-      ) : (
-        <div className="empty-panel">
-          <Search />
-          <h2>{items.length ? "No homes match these filters" : city !== "all" ? `We’re adding properties in ${city}.` : "We’re adding reviewed video properties."}</h2>
-          <p>{items.length ? "Try another locality, property type or budget." : "Check back soon for walkthroughs you can explore, compare and contact directly."}</p>
-          <div className={marketStyles.emptyActions}>
-            {items.length ? <button className="primary" onClick={clear}>Reset filters</button> : <button className="primary" onClick={onRequireLogin}><Plus /> Post a property</button>}
-            {city !== "all" && <button className={marketStyles.emptyReset} onClick={clear}>Explore all cities</button>}
+          </div>
+          <div className="discovery-layout">
+            <aside className={`discovery-sidebar${showMobileFilters ? " is-open" : ""}`}>
+              <form
+                className="discovery-filter-panel"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setShowMobileFilters(false);
+                  document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                <h2>Filters</h2>
+                <label className="discovery-search-field">
+                  <span>Search</span>
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Keyword or Instagram ID"
+                    maxLength={120}
+                  />
+                </label>
+                <fieldset className="discovery-filter-group">
+                  <legend>Buy or rent</legend>
+                  <div className="discovery-pill-grid two">
+                    <button
+                      type="button"
+                      className={purpose === "sale" ? "selected" : ""}
+                      aria-pressed={purpose === "sale"}
+                      onClick={() => { setPurpose("sale"); setBudget("all"); }}
+                    >
+                      Buy
+                    </button>
+                    <button
+                      type="button"
+                      className={purpose === "rent" ? "selected" : ""}
+                      aria-pressed={purpose === "rent"}
+                      onClick={() => { setPurpose("rent"); setBudget("all"); }}
+                    >
+                      Rent
+                    </button>
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Property type</legend>
+                  <div className="discovery-pill-grid two">
+                    {discoveryTypes.map((option) => (
+                      <button
+                        type="button"
+                        key={option.value}
+                        className={type === option.value ? "selected" : ""}
+                        aria-pressed={type === option.value}
+                        onClick={() => selectPropertyType(type === option.value ? "all" : option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Bedrooms</legend>
+                  <div className="discovery-pill-grid bedrooms">
+                    {[1, 2, 3, 4].map((value) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={bedrooms === String(value) ? "selected" : ""}
+                        aria-pressed={bedrooms === String(value)}
+                        onClick={() => setBedrooms(bedrooms === String(value) ? "all" : String(value))}
+                      >
+                        {value}{value === 4 ? "+" : ""}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="discovery-filter-group discovery-select-field">
+                  <span>Budget</span>
+                  <select value={budget} onChange={(event) => setBudget(event.target.value)}>
+                    <option value="all">Min – Max</option>
+                    <option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option>
+                    <option value="mid">{purpose === "rent" ? "₹25k – ₹50k" : "₹1 Cr – ₹3 Cr"}</option>
+                    <option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option>
+                  </select>
+                </label>
+                <fieldset className="discovery-filter-group">
+                  <legend>Furnishing</legend>
+                  <div className="discovery-pill-grid one">
+                    {[
+                      ["fully_furnished", "Furnished"],
+                      ["semi_furnished", "Semi-furnished"],
+                      ["unfurnished", "Unfurnished"],
+                    ].map(([value, label]) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={furnishing === value ? "selected" : ""}
+                        aria-pressed={furnishing === value}
+                        onClick={() => setFurnishing(furnishing === value ? "all" : value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Posted by</legend>
+                  <div className="discovery-pill-grid three">
+                    {[
+                      ["owner", "Owner"],
+                      ["broker", "Broker"],
+                      ["builder", "Builder"],
+                    ].map(([value, label]) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={postedBy === value ? "selected" : ""}
+                        aria-pressed={postedBy === value}
+                        onClick={() => setPostedBy(postedBy === value ? "all" : value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="discovery-filter-group discovery-select-field">
+                  <span>Sort by</span>
+                  <select aria-label="Sort by" value="newest" disabled>
+                    <option value="newest">Newest first</option>
+                  </select>
+                </label>
+                <div className="discovery-filter-divider" />
+                <button className="discovery-apply" type="submit">Apply filters</button>
+                <button className="discovery-clear" type="button" onClick={clear}>Clear all</button>
+              </form>
+            </aside>
+            <section className="discovery-results" id="property-reels" aria-label="Property walkthroughs">
+              {(city !== "all" || locality !== "all") && (
+                <div className="discovery-active-chips">
+                  {city !== "all" && (
+                    <button type="button" onClick={() => { setCity("all"); setLocality("all"); }}>
+                      {city} <X />
+                    </button>
+                  )}
+                  {locality !== "all" && (
+                    <button type="button" onClick={() => setLocality("all")}>
+                      {locality} <X />
+                    </button>
+                  )}
+                </div>
+              )}
+              {loading ? (
+                <div className="market-loading"><Loader2 className="spin" /> Loading properties…</div>
+              ) : loadError && !visibleItems.length ? (
+                <div className="empty-panel">
+                  <CircleAlert />
+                  <h2>Unable to load properties</h2>
+                  <p>{loadError}</p>
+                  <button className="primary" onClick={() => void fetchPage(true)}>Try again</button>
+                </div>
+              ) : visibleItems.length ? (
+                <>
+                  <div className="discovery-card-grid">
+                    {visibleItems.map((listing) => (
+                      <ListingPreviewCard
+                        key={listing.id}
+                        listing={listing}
+                        onDummyAction={() => setFeedbackListing(listing)}
+                      />
+                    ))}
+                  </div>
+                  {hasMore && (
+                    <div className="discovery-load-more">
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={() => void fetchPage(false, items.at(-1))}
+                      >
+                        {loadingMore && <Loader2 className="spin" />}
+                        {loadingMore ? "Loading…" : "Load more"}
+                      </button>
+                    </div>
+                  )}
+                  {loadError && <p className="pagination-error">{loadError}</p>}
+                </>
+              ) : (
+                <div className="empty-panel">
+                  <Search />
+                  <h2>{items.length ? "No homes match these filters" : city !== "all" ? `We’re adding properties in ${city}.` : "We’re adding reviewed video properties."}</h2>
+                  <p>{items.length ? "Try another property type, budget or keyword." : "Check back soon for walkthroughs you can explore, compare and contact directly."}</p>
+                  <div className={marketStyles.emptyActions}>
+                    {items.length ? <button className="primary" onClick={clear}>Reset filters</button> : <button className="primary" onClick={onPost}><Plus /> Post a property</button>}
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         </div>
-      )}
+        <PortalFooter onDiscover={() => { window.scrollTo({ top: 0, behavior: "smooth" }); }} onPost={onPost} onMyPosts={onMyPosts} onFeedback={onFeedback} />
+        {feedbackListing && <FeedbackModal listing={feedbackListing} onClose={() => setFeedbackListing(null)} onUpload={() => { setFeedbackListing(null); onRequireLogin(); }} />}
       </section>
-      <section className="market-how">
-        <div className="market-how-heading"><span className="eyebrow">A clearer way to find a home</span><h2>From first look to front door.</h2></div>
-        <div className="market-how-steps">
-          <article><span className="market-step-icon"><Search /></span><b>Find your kind of place</b><p>Search by city, locality, property type, and budget.</p></article>
-          <article><span className="market-step-icon"><Play fill="currentColor" /></span><b>Take a video walkthrough</b><p>Get a better sense of the space before planning a visit.</p></article>
-          <article><span className="market-step-icon"><MessageCircle /></span><b>Talk directly</b><p>Shortlist a home and connect with its listing contact.</p></article>
+    );
+  }
+  return (
+    <section className="marketplace market-home">
+      <div className="home-hero">
+        <div className="home-hero-copy">
+          <h1>See the property<br />before you visit.</h1>
+          <p>Short video walkthroughs from owners and brokers. Watch, shortlist, then call or WhatsApp the person who posted it.</p>
+          <form className="home-hero-search" onSubmit={(event) => { event.preventDefault(); openDiscover(); }}>
+            <div className="home-hero-intents" role="group" aria-label="Looking to buy or rent">
+              <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy</button>
+              <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent</button>
+              <button type="button" className="home-hero-post" onClick={onPost}>Post a property</button>
+            </div>
+            <div className="home-hero-search-pill">
+              <label className="sr-only" htmlFor="home-search-input">City, locality or property name</label>
+              <input
+                id="home-search-input"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="City, locality or property name"
+                maxLength={120}
+              />
+              <button type="submit">Search</button>
+            </div>
+            <small className="home-hero-review">Live listings are reviewed before they go up. Confirm ownership and availability before you visit.</small>
+          </form>
+        </div>
+        <div className="home-hero-visual">
+          <div
+            className="home-hero-photo"
+            style={featuredListing?.poster_url
+              ? { backgroundImage: `url("${featuredListing.poster_url}")`, backgroundPosition: "center", backgroundSize: "cover" }
+              : { backgroundImage: "url('/property-reel-contact-sheet.png')", backgroundPosition: "50% 66.666%", backgroundSize: "500% 400%" }}
+          />
+          {featuredListing && !isDummyListing(featuredListing)
+            ? <a className="home-hero-photo-link" href={`/property/${featuredListing.id}`} aria-label="Watch featured property" />
+            : <button className="home-hero-photo-link" type="button" onClick={openDiscover} aria-label="Explore property videos" />}
+        </div>
+      </div>
+
+      <section className="home-types-section" aria-labelledby="market-home-types-heading">
+        <div className="home-section-inner">
+          <h2 id="market-home-types-heading">Explore by property type</h2>
+          <div className="home-type-grid">
+            {[
+              ["Apartment", "Apartments", "Flats and homes"],
+              ["Independent house", "Houses", "Independent homes"],
+              ["Plot", "Plots", "Land and layouts"],
+              ["Commercial", "Shops and offices", "Commercial spaces"],
+              ["Villa", "Villas", "Gated homes"],
+              ["all", "PG and rooms", "Shared stays"],
+            ].map(([value, title, description]) => (
+              <button type="button" key={title} onClick={() => { selectPropertyType(value); openDiscover(); }}>
+                <b>{title}</b>
+                <small>{description}</small>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
-      <section className="market-post-cta"><div><span className="eyebrow">Have a property to share?</span><h2>Put your place in the picture.</h2><p>Paste a public Instagram Reel URL or upload a walkthrough to help the right people find their next home.</p></div><button type="button" onClick={onRequireLogin}>Post your property <ArrowRight /></button></section>
-      <footer className="market-footer"><a className="market-footer-brand" href="#top">reelestate<span>.</span></a><span>Real homes. Real walkthroughs.</span><button type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })}>Explore listings <ArrowRight /></button></footer>
-      {feedbackListing&&<FeedbackModal listing={feedbackListing} onClose={()=>setFeedbackListing(null)} onUpload={()=>{setFeedbackListing(null);onRequireLogin()}}/>}
+
+      <section className="home-featured-section" aria-labelledby="property-reels">
+        <div className="home-section-inner">
+          <div className="home-featured-heading" id="property-reels">
+            <div>
+              <h2>Featured walkthroughs</h2>
+              <p>Recently posted by owners and brokers.</p>
+            </div>
+            <button type="button" onClick={openDiscover}>View all</button>
+          </div>
+          {loading ? (
+            <div className="market-loading">
+              <Loader2 className="spin" /> Loading properties…
+            </div>
+          ) : loadError && !visibleItems.length ? (
+            <div className="empty-panel">
+              <CircleAlert />
+              <h2>Unable to load properties</h2>
+              <p>{loadError}</p>
+              <button className="primary" onClick={() => void fetchPage(true)}>
+                Try again
+              </button>
+            </div>
+          ) : visibleItems.length ? (
+            <div className="home-featured-grid">
+              {visibleItems.slice(0, 3).map((listing) => (
+                <ListingPreviewCard
+                  key={listing.id}
+                  listing={listing}
+                  onDummyAction={() => setFeedbackListing(listing)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="empty-panel">
+              <Search />
+              <h2>We’re adding reviewed video properties.</h2>
+              <p>Check back soon for walkthroughs you can explore, compare and contact directly.</p>
+              <div className={marketStyles.emptyActions}>
+                <button className="primary" onClick={onPost}><Plus /> Post a property</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="home-localities-section" aria-labelledby="market-localities-heading">
+        <div className="home-section-inner">
+          <h2 id="market-localities-heading">Popular localities</h2>
+          <div className="home-locality-groups">
+            {popularLocalities.map(({ city: cityName, items: cityLocalities }) => (
+              <article key={cityName}>
+                <h3>{cityName}</h3>
+                <div>
+                  {cityLocalities.map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      onClick={() => selectLocalityCard(cityName, name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-steps-section" aria-labelledby="home-steps-heading">
+        <div className="home-section-inner">
+          <h2 id="home-steps-heading">Watch. Shortlist. Contact. Visit.</h2>
+          <div className="home-steps-grid">
+            <article className="is-accent">
+              <span>WATCH</span>
+              <p>Short walkthroughs from owners and brokers, shot on a phone.</p>
+            </article>
+            <article>
+              <span>SHORTLIST</span>
+              <p>Save the places that fit and come back to them later.</p>
+            </article>
+            <article>
+              <span>CONTACT</span>
+              <p>Call or WhatsApp the person who posted the property.</p>
+            </article>
+            <article>
+              <span>VISIT</span>
+              <p>Go in person only once the video has earned it.</p>
+            </article>
+          </div>
+          <p className="home-steps-note">Every walkthrough is a real place, filmed by the person who knows it best.</p>
+        </div>
+      </section>
+
+      <section className="home-cities-section" aria-labelledby="market-cities-heading">
+        <div className="home-section-inner">
+          <h2 id="market-cities-heading">Browse by city</h2>
+          <div className="home-city-grid">
+            {cityHighlights.map(({ city: cityName, subtitle, position }) => (
+              <button
+                type="button"
+                key={cityName}
+                className="home-city-card"
+                onClick={() => selectCityCard(cityName)}
+              >
+                <div
+                  className="home-city-photo"
+                  style={{
+                    backgroundImage: "url('/property-reel-contact-sheet.png')",
+                    backgroundPosition: position,
+                    backgroundSize: "500% 400%",
+                  }}
+                />
+                <h3>{cityName}</h3>
+                <p>{subtitle}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-cta-band" aria-labelledby="home-cta-heading">
+        <div className="home-cta-copy">
+          <h2 id="home-cta-heading">Have a place to show?<br />Post it as a video.</h2>
+          <p>Posting is free. Film a short walkthrough on your phone, and let buyers and renters see the place before they make the trip.</p>
+          <button type="button" onClick={onPost}>Post for free</button>
+        </div>
+        <div
+          className="home-cta-photo"
+          style={{
+            backgroundImage: "url('/property-reel-contact-sheet.png')",
+            backgroundPosition: "75% 33.333%",
+            backgroundSize: "500% 400%",
+          }}
+        />
+      </section>
+
+      <PortalFooter
+        onDiscover={openDiscover}
+        onPost={onPost}
+        onMyPosts={onMyPosts}
+        onFeedback={onFeedback}
+      />
+      {feedbackListing && <FeedbackModal listing={feedbackListing} onClose={() => setFeedbackListing(null)} onUpload={() => { setFeedbackListing(null); onRequireLogin(); }} />}
     </section>
   );
 }
@@ -3450,6 +3870,105 @@ function Dashboard({
   );
 }
 
+function MyPostsEmpty({
+  onPost,
+  onBrowse,
+}: {
+  onPost: () => void;
+  onBrowse: () => void;
+}) {
+  return (
+    <section className="workspace my-posts-empty">
+      <h1>My posts</h1>
+      <div className="my-posts-empty-card">
+        <h2>You haven&apos;t posted anything yet.</h2>
+        <p>When you post a property video, it appears here with its status, so you can edit it or see who has reached out.</p>
+        <button type="button" className="my-posts-primary" onClick={onPost}>Post your first property</button>
+      </div>
+      <div className="my-posts-shortlist">
+        <h2>Places you&apos;ve shortlisted</h2>
+        <p>Saved properties will show up here, so you can compare them before you visit.</p>
+        <button type="button" className="my-posts-secondary" onClick={onBrowse}>Browse videos</button>
+      </div>
+    </section>
+  );
+}
+
+function WelcomeHub({
+  profile,
+  listings,
+  onPost,
+  onBrowse,
+  onMyPosts,
+}: {
+  profile: Profile;
+  listings: Listing[];
+  onPost: () => void;
+  onBrowse: () => void;
+  onMyPosts: () => void;
+}) {
+  const city = profile.operating_city || "Raipur";
+  const savedListings = listings.slice(0, 3);
+  return (
+    <section className="workspace welcome-hub">
+      <div className="welcome-hero">
+        <h1>Welcome back, {profile.first_name || "there"}</h1>
+        <p>Pick up where you left off, or post a new walkthrough.</p>
+        <div className="welcome-actions">
+          <button type="button" className="welcome-btn-primary" onClick={onPost}>Post for free</button>
+          <button type="button" className="welcome-btn-secondary" onClick={onBrowse}>Browse videos</button>
+        </div>
+      </div>
+      <div className="welcome-quick-cards">
+        <button type="button" onClick={onMyPosts}>
+          <b>My posts</b>
+          <span>Walkthroughs you&apos;ve shared, with their status.</span>
+        </button>
+        <button type="button" onClick={onBrowse}>
+          <b>Shortlist</b>
+          <span>Places you&apos;ve saved to compare before a visit.</span>
+        </button>
+        <button type="button" onClick={onMyPosts}>
+          <b>Enquiries</b>
+          <span>Messages from people who reached out about your posts.</span>
+        </button>
+      </div>
+      {savedListings.length > 0 && (
+        <section className="welcome-section">
+          <div className="welcome-section-head">
+            <h2>Continue where you left off</h2>
+          </div>
+          <div className="home-featured-grid">
+            {savedListings.map((listing) => (
+              <ListingPreviewCard key={listing.id} listing={listing} onDummyAction={onBrowse} />
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="welcome-section">
+        <div className="welcome-section-head">
+          <h2>New walkthroughs in {city}</h2>
+          <button type="button" onClick={onBrowse}>See all</button>
+        </div>
+        {savedListings.length > 0 ? (
+          <div className="home-featured-grid">
+            {savedListings.map((listing) => (
+              <ListingPreviewCard key={`city-${listing.id}`} listing={listing} onDummyAction={onBrowse} />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-panel">
+            <Video />
+            <h2>Explore {city} walkthroughs</h2>
+            <p>Browse reviewed video walkthroughs across {city} and save your favourites.</p>
+            <button type="button" className="primary" onClick={onBrowse}>Browse videos</button>
+          </div>
+        )}
+      </section>
+    </section>
+  );
+}
+
 function Admin({
   items,
   analyticsItems,
@@ -3497,59 +4016,27 @@ function Admin({
     }
   }
   return (
-    <section className="workspace admin">
-      <header className="section-head compact">
+    <section className="workspace admin admin-redesign">
+      <header className="section-head compact admin-head-row">
         <div>
-          <span className="eyebrow">Moderation desk</span>
           <h1>Review queue</h1>
-          <p>Make every live listing useful, safe and trustworthy.</p>
+          <p>Content review only. Ownership and legal status are not verified.</p>
         </div>
-        <div className="queue-count">
-          <Clock3 />
-          {items.length} awaiting review
+        <div className="admin-refresh-group">
+          <button type="button" className="admin-refresh-pill" onClick={onDecision}>
+            Refresh queue
+          </button>
+          <small>Auto-refreshes while this view is open</small>
         </div>
       </header>
-      <section className="engagement-overview">
-        <div className="results-head">
-          <div>
-            <span className="eyebrow">Property performance</span>
-            <h2>Engagement totals</h2>
-          </div>
-        </div>
-        <div className="engagement-table">
-          <div className="engagement-row heading">
-            <span>Property</span>
-            <span>Views</span>
-            <span>Completed</span>
-            <span>Shares</span>
-            <span>Calls</span>
-            <span>WhatsApp</span>
-          </div>
-          {analyticsItems.map((x) => (
-            <div className="engagement-row" key={x.id}>
-              <span>
-                <b>{x.title}</b>
-                <small>{x.status.replace("_", " ")}</small>
-              </span>
-              <span>{x.view_count || 0}</span>
-              <span>{x.completion_count || 0}</span>
-              <span>{x.share_count || 0}</span>
-              <span>{x.call_count || 0}</span>
-              <span>{x.whatsapp_count || 0}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-      <div className="admin-grid">
-        <div className="queue">
+      <div className="admin-three-col">
+        <div className="queue admin-queue-col">
+          <div className="admin-queue-count-title">{items.length} waiting</div>
           <div className="queue-tools">
             <label>
               <Search />
               <input aria-label="Search review queue" placeholder="Search listings" value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} />
             </label>
-            <button type="button" className="queue-refresh" onClick={onDecision} aria-label="Refresh review queue">
-              <RefreshCw /> Refresh
-            </button>
           </div>
           {filteredQueue.map((x) => (
             <button
@@ -3557,22 +4044,18 @@ function Admin({
               className={selected?.id === x.id ? "selected" : ""}
               onClick={() => setSelected(x)}
             >
-              <span className="queue-thumb">
-                <Video />
-              </span>
               <span>
                 <b>{x.title}</b>
                 <small>
-                  {x.locality}, {x.city}
+                  {x.city} · {x.property_type}
                 </small>
                 <em>{money(x.price_minor, x.currency)}</em>
               </span>
-              <ChevronUp />
             </button>
           ))}
           {filteredQueue.length === 0 && <p className="queue-empty">No listings match this search.</p>}
         </div>
-        <div className="review-pane">
+        <div className="review-pane admin-center-col">
           {!selected ? (
             <div className="empty-panel">
               <ShieldCheck />
@@ -3595,52 +4078,88 @@ function Admin({
               </div>
               {selected.instagram_source_url && <a className="instagram-original-link" href={selected.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
               <div className="review-content">
-                <span className="property-pill">
-                  {selected.property_type} · {selected.purpose}
-                </span>
                 <h2>{selected.title}</h2>
                 <p className="location">
-                  <MapPin />
-                  {selected.locality}, {selected.city}
+                  {selected.city} · {selected.property_type} · {money(selected.price_minor, selected.currency)}
                 </p>
-                <div className="price">
-                  {money(selected.price_minor, selected.currency)}
-                </div>
                 <p>{selected.description}</p>
-                <div className="review-issue-picker">
-                  <b>Common review issues</b>
-                  <div>{rejectionReasons.map((reason) => <button type="button" key={reason} className={selectedReasons.includes(reason) ? "selected" : ""} aria-pressed={selectedReasons.includes(reason)} onClick={() => setSelectedReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])}>{selectedReasons.includes(reason) ? "✓ " : "+ "}{reason}</button>)}</div>
+                <div className="admin-checklist-card">
+                  <h3>Reviewer checklist</h3>
+                  <div className="review-issue-picker">
+                    <b>Reject reason</b>
+                    <div>{rejectionReasons.map((reason) => <button type="button" key={reason} className={selectedReasons.includes(reason) ? "selected" : ""} aria-pressed={selectedReasons.includes(reason)} onClick={() => setSelectedReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])}>{reason}</button>)}</div>
+                  </div>
+                  <label>
+                    Notes for publisher
+                    <textarea
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Add clear instructions so the publisher can correct and resubmit the listing."
+                    />
+                  </label>
                 </div>
-                <label>
-                  Notes for publisher
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Add clear instructions so the publisher can correct and resubmit the listing."
-                  />
-                </label>
                 <div className="decision-row">
                   <button
                     className="reject"
                     disabled={busy || rejectionNote.trim().length < 10}
                     onClick={() => setConfirmReject(true)}
                   >
-                    <X /> Reject &amp; request changes
+                    Reject
                   </button>
                   <button
                     className="approve"
                     disabled={busy}
                     onClick={() => decide("approve")}
                   >
-                    {busy ? <Loader2 className="spin" /> : <Check />} Approve &
-                    publish
+                    {busy ? <Loader2 className="spin" /> : null} Approve
                   </button>
                 </div>
               </div>
             </>
           )}
         </div>
+        <aside className="admin-engagement-col">
+          <div className="admin-engagement-card">
+            <h3>Engagement</h3>
+            <small>Listing metrics</small>
+            <div className="admin-engagement-metric"><span>Views</span><b>{selected?.view_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Completions</span><b>{selected?.completion_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Shares</span><b>{selected?.share_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Calls</span><b>{selected?.call_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>WhatsApp</span><b>{selected?.whatsapp_count || 0}</b></div>
+          </div>
+        </aside>
       </div>
+      <section className="engagement-overview">
+        <div className="results-head">
+          <div>
+            <h2>Performance by listing</h2>
+          </div>
+        </div>
+        <div className="engagement-table">
+          <div className="engagement-row heading">
+            <span>Listing</span>
+            <span>Views</span>
+            <span>Completions</span>
+            <span>Shares</span>
+            <span>Calls</span>
+            <span>WhatsApp</span>
+          </div>
+          {analyticsItems.map((x) => (
+            <div className="engagement-row" key={x.id}>
+              <span>
+                <b>{x.title}</b>
+                <small>{x.status.replace("_", " ")}</small>
+              </span>
+              <span>{x.view_count || 0}</span>
+              <span>{x.completion_count || 0}</span>
+              <span>{x.share_count || 0}</span>
+              <span>{x.call_count || 0}</span>
+              <span>{x.whatsapp_count || 0}</span>
+            </div>
+          ))}
+        </div>
+      </section>
       {confirmReject && selected && <div className="modal-backdrop" role="presentation"><section className="auth-modal admin-reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="icon-btn close" onClick={() => setConfirmReject(false)} aria-label="Close"><X /></button><div className="brand-mark"><MessageSquare /></div><span className="eyebrow">Request edits</span><h2 id="reject-title">Send clear revision notes</h2><p><b>{selected.title}</b> will move to rejected until the publisher updates and resubmits it.</p><div className="admin-reject-summary">{selectedReasons.length ? selectedReasons.map((reason) => <span key={reason}>{reason}</span>) : <span>General listing improvements</span>}</div><label>Message to publisher<textarea value={note} onChange={(event) => setNote(event.target.value)} minLength={10} maxLength={1200} placeholder="Explain what needs to change and how to fix it." required /></label>{rejectionNote.trim().length < 10 && <small className="admin-reject-hint">Add at least 10 characters of useful feedback.</small>}<div className="profile-actions"><button type="button" className="back-link" disabled={busy} onClick={() => setConfirmReject(false)}>Go back</button><button type="button" className="primary" disabled={busy || rejectionNote.trim().length < 10} onClick={() => void decide("reject")}>{busy ? <Loader2 className="spin" /> : <Send />} Send revision request</button></div></section></div>}
     </section>
   );
@@ -3785,6 +4304,37 @@ export default function Portal() {
     setView(next);
     setMenu(false);
   }
+  useEffect(() => {
+    if (!authReady) return;
+    const url = new URL(window.location.href);
+    const requestedView = url.searchParams.get("view");
+    if (!requestedView) return;
+
+    if (!["post", "dashboard", "feedback", "login", "feed"].includes(requestedView)) return;
+    void Promise.resolve().then(() => {
+      if (requestedView === "post" || requestedView === "dashboard") {
+        if (!session || !profile) {
+          setLogin(true);
+          return;
+        }
+        if (requestedView === "post") setPublisherSource("source");
+        setView(requestedView);
+      } else if (requestedView === "feedback") {
+        setShowFeedback(true);
+      } else if (requestedView === "login") {
+        setLogin(true);
+      } else {
+        setView("feed");
+      }
+
+      url.searchParams.delete("view");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    });
+  }, [authReady, profile, session]);
   async function logout() {
     setView("feed");
     setMenu(false);
@@ -3837,10 +4387,11 @@ export default function Portal() {
   const nav = [
     { id: "feed" as View, label: "Discover", icon: Home },
     { id: "post" as View, label: "Post for free", icon: Plus },
+    { id: "dashboard" as View, label: "My posts", icon: UserRound },
   ];
   if (isStaff) nav.push({ id: "admin", label: "Review", icon: ShieldCheck });
   return (
-    <main className="app-shell">
+    <main className={`app-shell${view === "feed" ? " market-app" : ""}`}>
       <header className="topbar">
         <button className="logo" onClick={() => { setActiveFeedTab("home"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
           <span>
@@ -3854,18 +4405,41 @@ export default function Portal() {
           {nav.map((n) => (
             <button
               key={n.id}
-              className={view === n.id ? "active" : ""}
-              onClick={() =>
-                n.id === "feed" ? setView("feed") : guarded(n.id)
+              className={
+                n.id === "feed"
+                  ? view === "feed" && activeFeedTab === "explore"
+                    ? "active"
+                    : ""
+                  : view === n.id
+                    ? "active"
+                    : ""
               }
+              onClick={() => {
+                if (n.id === "feed") {
+                  setActiveFeedTab("explore");
+                  setView("feed");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                } else if (n.id === "dashboard" && (!session || !profile)) {
+                  setView("dashboard");
+                  setMenu(false);
+                } else {
+                  guarded(n.id);
+                }
+              }}
             >
               <n.icon />
               {n.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="feedback-button"
+            onClick={() => setShowFeedback(true)}
+          >
+            <MessageSquare /> Feedback
+          </button>
         </nav>
         <div className="account">
-          <button className="feedback-button" onClick={() => setShowFeedback(true)}><MessageSquare /> Feedback</button>
           {session ? (
             <>
               <button className="user-chip" onClick={() => setMenu(!menu)}>
@@ -3875,6 +4449,9 @@ export default function Portal() {
               </button>
               {menu && (
                 <div className="account-menu">
+                  <button onClick={() => { setMenu(false); setView("welcome"); }}>
+                    <Home /> Welcome hub
+                  </button>
                   <button onClick={openProfile}>
                     <UserRound /> My profile
                   </button>
@@ -3898,7 +4475,7 @@ export default function Portal() {
           ) : (
             authReady && (
               <button className="sign-in" onClick={() => setLogin(true)}>
-                Sign in
+                Log in
               </button>
             )
           )}
@@ -3909,6 +4486,25 @@ export default function Portal() {
           >
             <Menu />
           </button>
+          {!session && menu && (
+            <div className="account-menu mobile-only-menu">
+              <button onClick={() => { setMenu(false); setActiveFeedTab("explore"); setView("feed"); }}>
+                <Search /> Discover
+              </button>
+              <button onClick={() => { setMenu(false); guarded("post"); }}>
+                <Plus /> Post for free
+              </button>
+              <button onClick={() => { setMenu(false); guarded("dashboard"); }}>
+                <UserRound /> My posts
+              </button>
+              <button onClick={() => { setMenu(false); setShowFeedback(true); }}>
+                <MessageSquare /> Feedback
+              </button>
+              <button onClick={() => { setMenu(false); setLogin(true); }}>
+                <UserRound /> Log in
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {!isSupabaseConfigured && (
@@ -3917,7 +4513,14 @@ export default function Portal() {
         </div>
       )}
       {view === "feed" ? (
-        <Marketplace onRequireLogin={() => setLogin(true)} />
+        <Marketplace
+          activeFeedTab={activeFeedTab}
+          onRequireLogin={() => setLogin(true)}
+          onDiscover={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
       ) : view === "post" && session ? (
         editing || instagramImportQueue.length > 0 ? (
           <PostForm
@@ -3982,6 +4585,11 @@ export default function Portal() {
             onEditListing={(listing) => void editRejected(listing)}
           />
         )
+      ) : view === "dashboard" && !session ? (
+        <MyPostsEmpty
+          onPost={() => guarded("post")}
+          onBrowse={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        />
       ) : view === "dashboard" && session ? (
         <InstagramReelPicker
           onClose={() => setView("feed")}
@@ -3995,6 +4603,14 @@ export default function Portal() {
           listings={mine}
           onEditListing={(listing) => void editRejected(listing)}
         />
+      ) : view === "welcome" && session && profile ? (
+        <WelcomeHub
+          profile={profile}
+          listings={mine}
+          onPost={() => guarded("post")}
+          onBrowse={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onMyPosts={() => setView("dashboard")}
+        />
       ) : view === "admin" && isStaff ? (
         <Admin
           items={queue}
@@ -4002,7 +4618,22 @@ export default function Portal() {
           onDecision={load}
         />
       ) : (
-        <Marketplace onRequireLogin={() => setLogin(true)} />
+        <Marketplace
+          activeFeedTab={activeFeedTab}
+          onRequireLogin={() => setLogin(true)}
+          onDiscover={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
+      )}
+      {view !== "feed" && (
+        <PortalFooter
+          onDiscover={() => { setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
       )}
       <nav className="bottom-nav">
         <button className={view === "feed" && activeFeedTab === "home" ? "active" : ""} onClick={() => { setActiveFeedTab("home"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Home /><span>Home</span></button>
