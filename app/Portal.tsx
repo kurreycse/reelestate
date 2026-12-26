@@ -25,7 +25,6 @@ import {
   Loader2,
   LockKeyhole,
   LogOut,
-  LayoutGrid,
   List,
   MapPin,
   Menu,
@@ -58,14 +57,31 @@ import { recordEngagement } from "../lib/analytics";
 import type { Listing, Profile, PropertyEnquiry } from "../lib/types";
 import { isDummyListing } from "../lib/dummyListings";
 import { appConfig } from "../lib/config";
-import { startAuthInactivityTimer } from "../lib/auth-inactivity";
 import marketStyles from "./marketplace.module.css";
 import DeleteAccountAction from "./user-account-delete/DeleteAccountAction";
 
-type View = "feed" | "post" | "dashboard" | "admin";
+type View = "feed" | "post" | "dashboard" | "admin" | "welcome";
 
 const INSTAGRAM_TOKEN_KEY = "reelestate-instagram-access-token";
 const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
+
+function normalizeInstagramReelUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    const match = url.pathname.replace(/\/+$/, "").match(/^\/(reel|reels|p)\/([A-Za-z0-9_-]+)$/);
+    if (
+      url.protocol !== "https:" ||
+      !["instagram.com", "www.instagram.com"].includes(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.port ||
+      !match
+    ) return null;
+    return `https://www.instagram.com/${match[1]}/${match[2]}/`;
+  } catch {
+    return null;
+  }
+}
 
 type ImportedReelDetails = {
   title: string;
@@ -82,6 +98,7 @@ type ImportedReelDetails = {
 type ImportedInstagramReel = {
   id: string;
   listingId?: string;
+  videoPath?: string | null;
   caption: string;
   media_type: "VIDEO" | "IMAGE" | "CAROUSEL_ALBUM";
   media_url: string;
@@ -226,7 +243,6 @@ async function submissionError(error: unknown, fallback = "The property could no
 }
 function LoginModal({ onClose, onProfileComplete, resumeProfile = false, initialPhone = "" }: { onClose: () => void; onProfileComplete: (profile: Profile) => void; resumeProfile?: boolean; initialPhone?: string }) {
   const [busyAction, setBusyAction] = useState<"none" | "send" | "verify">("none");
-  const [consentAccepted, setConsentAccepted] = useState(false);
   const [error, setError] = useState("");
   const [mobile, setMobile] = useState(() => initialPhone.replace(/\D/g, "").slice(-10));
   const [otp, setOtp] = useState("");
@@ -327,53 +343,97 @@ function LoginModal({ onClose, onProfileComplete, resumeProfile = false, initial
   return (
     <div className="login-screen-backdrop" role="presentation">
       <section className="login-screen" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-        <header className="login-header">
-          <button type="button" className="login-brand" onClick={onClose}><span><Building2 /></span><b>ReelEstate</b></button>
-          <button type="button" className="login-back" onClick={onClose}><ArrowLeft /> Back to Discover</button>
+        <header className="public-page-header login-public-header">
+          <button type="button" className="public-page-brand" onClick={() => window.location.assign("/")}>ReelEstate</button>
+          <nav aria-label="Main navigation">
+            <button type="button" onClick={() => window.location.assign("/")}>Discover</button>
+            <button type="button" onClick={() => window.location.assign("/?view=post")}>Post for free</button>
+            <button type="button" onClick={() => window.location.assign("/?view=dashboard")}>My posts</button>
+            <button type="button" onClick={() => window.location.assign("/?view=feedback")}>Feedback</button>
+            <button type="button" className="public-page-login" aria-current="page" onClick={() => window.location.assign("/?view=login")}>Log in</button>
+          </nav>
         </header>
         <main className="login-content">
-          <section className="login-promo">
-            <div className="login-promo-copy"><span><i /> REAL ESTATE, IN MOTION</span><h2>See the property<br />before you visit.</h2><p>Watch real walkthroughs or share a video of your own property.</p></div>
-            <div className="login-showcase"><div className="login-showcase-image"/><span className="login-showcase-pill"><Play fill="currentColor" /> Property walkthrough</span><span className="login-showcase-caption">Illustrative preview</span></div>
-            <div className="login-promo-highlights"><span><Play fill="currentColor" /> Video walkthroughs</span><span><Plus /> Free publishing</span></div>
+          <section className="login-promo" aria-label="Property video showcase">
+            <div className="login-showcase"><div className="login-showcase-image" /></div>
           </section>
           <div className="login-signin-area">
-          <div className="login-card">
-            <div className="login-intro">
-              <span className="login-kicker"><Phone /> MOBILE SIGN-IN</span>
-              <h1 id="auth-title">{profileSetup ? "Set up your profile" : otpSent ? "Verify your number" : "Log in to ReelEstate"}</h1>
-              <p>{profileSetup ? "Your number is verified. Add a few details to finish creating your ReelEstate account." : otpSent ? `Enter the 6-digit code sent to ${phone}.` : "Use your mobile number to continue. One login for buyers and creators."}</p>
-            </div>
-            {profileSetup ? <form onSubmit={completeProfile}>
-              <div className="login-onboarding-fields">
-                <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={80} required /></label>
-                <label>Last name<input autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} maxLength={80} required /></label>
-                <label>Email address <small>(optional)</small><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} /></label>
-                <label>Instagram ID <small>(optional)</small><input value={instagramId} onChange={(event) => setInstagramId(event.target.value.replace(/^@/, ""))} placeholder="yourusername" maxLength={30} pattern="[A-Za-z0-9._]{1,30}" /></label>
+          {!otpSent && !profileSetup ? (
+            <div className="login-card">
+              <div className="login-intro">
+                <h1 id="auth-title">Log in with mobile</h1>
+                <p>Enter your mobile number and we&apos;ll send you a one-time code.</p>
               </div>
-              <label className="login-onboarding-role">How will you use ReelEstate?
-                <div className="login-onboarding-role-grid">{([ ["buyer", "Browse homes"], ["owner", "Property owner"], ["broker", "Broker / agent"], ["builder", "Builder"] ] as const).map(([value, label]) => <button type="button" key={value} className={accountType === value ? "selected" : ""} onClick={() => setAccountType(value)}>{label}</button>)}</div>
-              </label>
-              {accountType !== "buyer" && <label className="login-onboarding-city">Operating city<select value={operatingCity} onChange={(event) => setOperatingCity(event.target.value as SupportedCity)}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>}
-              <p className="login-delivery"><ShieldCheck /> Your verified mobile number {phone} will be linked to this profile.</p>
-              <button type="submit" className="login-otp-button" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Saving profile…" : "Finish setup"}<span aria-hidden="true">→</span></button>
-            </form> : !otpSent ? <form onSubmit={sendOtp}>
-              <div className="login-field-heading"><label htmlFor="login-mobile">Mobile Number</label><span>One Login for Buyers &amp; Creators</span></div>
-              <div className="login-phone-row"><span className="login-country"><span aria-hidden="true">🇮🇳</span> +91 <ChevronDown /></span><input id="login-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" minLength={10} maxLength={10} required /></div>
-              <p className="login-delivery"><ShieldCheck /> We&apos;ll send a 6-digit verification code via SMS &amp; WhatsApp.</p>
-              <div className="login-consent"><input id="login-consent" type="checkbox" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} /><label htmlFor="login-consent">By clicking here you accept <Link href="/terms-conditions">Terms &amp; Conditions</Link></label></div>
-              <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || !consentAccepted || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Continue with OTP"}<span aria-hidden="true">→</span></button>
-            </form> : <form onSubmit={verifyOtp}>
-              <label className="login-otp-label">6-digit verification code<div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
-              <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : <Check />}{busy ? "Verifying…" : "Verify & Continue"}<span aria-hidden="true">→</span></button>
-              <div className="login-otp-links"><button type="button" disabled={busy} onClick={() => { setOtp(""); setOtpSent(false); setError(""); }}>Change mobile number</button><button type="button" disabled={busy} onClick={() => void sendOtp()}>Resend code</button></div>
-            </form>}
-            {!isSupabaseConfigured && <p role="alert">Sign-in is temporarily unavailable.</p>}
-            {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
-          </div>
+              <form onSubmit={sendOtp}>
+                <div className="login-field-heading"><label htmlFor="login-mobile">Mobile number</label></div>
+                <div className="login-phone-row"><span className="login-country">+91</span><input id="login-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" minLength={10} maxLength={10} required /></div>
+                <button type="submit" className="login-otp-button" disabled={busy || !isSupabaseConfigured || digits.length !== 10}>{busyAction === "send" ? <Loader2 className="spin" /> : null}{busyAction === "send" ? "Sending code…" : "Send one-time code"}</button>
+                <p className="login-delivery">We&apos;ll text a 6-digit code to this number. Standard messaging rates may apply.</p>
+                <p className="login-consent">By continuing you agree to our <Link href="/terms">Terms of Use</Link> and <Link href="/privacy">Privacy Policy</Link>.</p>
+              </form>
+              {!isSupabaseConfigured && <p role="alert">Sign-in is temporarily unavailable.</p>}
+              {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+            </div>
+          ) : (
+            <div className="verify-card-wrap">
+              <div className="login-intro">
+                <h1 id="auth-title">{profileSetup ? "Set up your profile" : "Verify your number"}</h1>
+                <p>{profileSetup ? "Your number is verified. Tell us a little about yourself." : "We sent a code by text message. Enter it, then tell us a little about yourself."}</p>
+              </div>
+              <div className="verify-steps" aria-label="Verification steps">
+                <span className={!otpSent && !profileSetup ? "is-active" : ""}>1 Mobile number</span>
+                <span className={otpSent && !profileSetup ? "is-active" : ""}>2 Verify code</span>
+                <span className={profileSetup ? "is-active" : ""}>3 Your profile</span>
+              </div>
+              {!profileSetup ? (
+                <form className="verify-panel" onSubmit={verifyOtp}>
+                  <h2>Enter the 6-digit code</h2>
+                  <p className="verify-sub">Sent to {phone}</p>
+                  <label className="login-otp-label"><span className="sr-only">6-digit verification code</span><div className="otp-cell-entry"><div aria-hidden="true">{Array.from({length:6},(_,index)=><span key={index}>{otp[index] || ""}</span>)}</div><input className="otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="6-digit verification code" minLength={6} maxLength={6} required /></div></label>
+                  {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+                  <button type="submit" className="login-otp-button" disabled={busy || otp.length !== 6}>{busy ? <Loader2 className="spin" /> : null}{busy ? "Verifying…" : "Verify and continue"}</button>
+                  <div className="login-otp-links"><button type="button" disabled={busy} onClick={() => { setOtp(""); setOtpSent(false); setError(""); }}>Change mobile number</button><button type="button" disabled={busy} onClick={() => void sendOtp()}>Resend code</button></div>
+                </form>
+              ) : (
+                <form className="verify-panel" onSubmit={completeProfile}>
+                  <h2>Set up your profile</h2>
+                  <div className="login-onboarding-role">
+                    <span>I&apos;m joining as</span>
+                    <div className="login-onboarding-role-grid">{([ ["buyer", "Buyer"], ["owner", "Owner"], ["broker", "Broker"], ["builder", "Builder"] ] as const).map(([value, label]) => <button type="button" key={value} className={accountType === value ? "selected" : ""} onClick={() => setAccountType(value)}>{label}</button>)}</div>
+                  </div>
+                  <div className="login-onboarding-fields">
+                    <label>First name<input autoComplete="given-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="Sample name" maxLength={80} required /></label>
+                    <label>Last name<input autoComplete="family-name" value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="Last name" maxLength={80} required /></label>
+                    <label>Email (optional)<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" maxLength={254} /></label>
+                    <label>Instagram ID (optional)<input value={instagramId} onChange={(event) => setInstagramId(event.target.value.replace(/^@/, ""))} placeholder="@your_handle" maxLength={30} pattern="[A-Za-z0-9._]{1,30}" /></label>
+                  </div>
+                  {accountType !== "buyer" && <label className="login-onboarding-city">Operating city (for owners and brokers)<select value={operatingCity} onChange={(event) => setOperatingCity(event.target.value as SupportedCity)}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>}
+                  {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
+                  <button type="submit" className="verify-save-button" disabled={busy}>{busy ? <Loader2 className="spin" /> : null}{busy ? "Saving profile…" : "Save profile"}</button>
+                </form>
+              )}
+            </div>
+          )}
           <button type="button" className="login-guest" onClick={onClose}>Just looking? <b>Explore as guest <span aria-hidden="true">↗</span></b></button>
           </div>
         </main>
+        <footer className="portal-footer login-page-footer">
+          <div className="portal-footer-main">
+            <div>
+              <button type="button" className="portal-footer-brand" onClick={() => window.location.assign("/")}>ReelEstate</button>
+              <p>Property discovery through short video walkthroughs.</p>
+            </div>
+            <nav aria-label="Footer navigation">
+              <button type="button" onClick={() => window.location.assign("/")}>Discover</button>
+              <button type="button" onClick={() => window.location.assign("/?view=post")}>Post for free</button>
+              <button type="button" onClick={() => window.location.assign("/?view=dashboard")}>My posts</button>
+              <button type="button" onClick={() => window.location.assign("/?view=feedback")}>Feedback</button>
+              <button type="button" onClick={() => window.location.assign("/privacy")}>Privacy Policy</button>
+              <button type="button" onClick={() => window.location.assign("/terms")}>Terms of Use</button>
+            </nav>
+          </div>
+          <p className="portal-footer-note">Listings are reviewed before publication. Ownership, contact identity and availability are not independently verified, so confirm details with the poster before you visit or pay.</p>
+        </footer>
       </section>
     </div>
   );
@@ -413,9 +473,48 @@ function ProfileModal({ profile, onClose, onSaved, onDeleted, onReviewApprovals,
 }
 
 function FeedbackModal({ onClose, listing, onUpload }: { onClose: () => void; listing?: Listing; onUpload?: () => void }) {
-  const isTestReel=Boolean(listing);const [rating,setRating]=useState(0);const [category,setCategory]=useState(isTestReel?"property_search":"general");const [message,setMessage]=useState("");const [email,setEmail]=useState("");const [mobile,setMobile]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [sent,setSent]=useState(false);
+  const isTestReel=Boolean(listing);const [rating,setRating]=useState(5);const [category,setCategory]=useState(isTestReel?"property_search":"general");const [message,setMessage]=useState("");const [email,setEmail]=useState("");const [mobile,setMobile]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [sent,setSent]=useState(false);
   async function submit(event:FormEvent){event.preventDefault();if(!rating){setError("Please select a rating.");return}setBusy(true);setError("");const storedMessage=isTestReel?`[Test reel ${listing?.id}: ${listing?.title}] ${message}`:message;const {error}=await supabase.functions.invoke("submit-feedback",{body:{rating,category:isTestReel?"property_search":category,message:storedMessage,email,mobile,website:""}});setBusy(false);if(!error){setSent(true);return}let code="";try{code=String(((await (error as {context?:Response}).context?.clone().json())as{error?:string})?.error||"")}catch{/* invalid error response */}if(code==="rate_limit_exceeded")setError("Too many feedback attempts were made from this connection. Please try again in one hour.");else if(code==="invalid_feedback")setError("Please enter a rating, at least 3 characters of feedback, and a valid email or mobile number if provided.");else if(code==="origin_not_allowed")setError("Feedback is not enabled for this website address.");else setError("Your feedback could not be sent right now. Please try again.")}
-  return <div className="modal-backdrop" role="presentation"><div className="auth-modal feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedback-title"><button className="icon-btn close" onClick={onClose} aria-label="Close"><X/></button><div className="brand-mark"><MessageSquare/></div><span className="eyebrow">{isTestReel?"Test property reel":"Help us improve"}</span><h2 id="feedback-title">{isTestReel?"Did you like this idea?":"Send feedback"}</h2>{sent?<div className="feedback-thanks"><Check/><h3>Thank you!</h3><p>{isTestReel?"Your rating and feedback have been recorded. Upload your own property reels for free.":"Your feedback has been received."}</p>{isTestReel&&onUpload?<button className="primary full" onClick={onUpload}><Plus/> Upload my reel for free</button>:<button className="primary full" onClick={onClose}>Done</button>}</div>:<form onSubmit={submit}>{isTestReel&&<p className="modal-intro">This is a test listing. Please rate the idea and tell us what you liked or what we should improve.</p>}<fieldset className="rating-field"><legend>{isTestReel?"Rate this idea":"How was your experience?"} *</legend><div>{[1,2,3,4,5].map(value=><button type="button" key={value} className={rating===value?"selected":""} onClick={()=>setRating(value)} aria-label={`${value} out of 5`}>{value}</button>)}</div></fieldset>{!isTestReel&&<label>Feedback about<select value={category} onChange={(e)=>setCategory(e.target.value)}><option value="general">General experience</option><option value="property_search">Finding properties</option><option value="posting">Posting a property</option><option value="account">Account or login</option><option value="bug">Something is not working</option></select></label>}<label>{isTestReel?"What did you think?":"Your comments"}<textarea value={message} onChange={(e)=>setMessage(e.target.value)} required minLength={3} maxLength={isTestReel?1800:2000} placeholder={isTestReel?"Tell us what you liked about the idea or what could be better.":"Tell us what worked well or what we can improve."}/></label><label>Email (optional)<input type="email" value={email} onChange={(e)=>setEmail(e.target.value)} maxLength={254} placeholder="For a reply from our team"/></label><label>Mobile number (optional)<input value={mobile} onChange={(e)=>setMobile(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={20} placeholder="For a callback from our team"/></label>{error&&<div className="form-error" role="alert"><CircleAlert size={16}/>{error}</div>}<button className="primary full" disabled={busy}>{busy?<Loader2 className="spin"/>:<Send/>}{busy?"Sending…":"Submit rating & feedback"}</button></form>}</div></div>;
+  return <div className="modal-backdrop" role="presentation"><div className="auth-modal feedback-modal feedback-redesign" role="dialog" aria-modal="true" aria-labelledby="feedback-title"><button className="icon-btn close" onClick={onClose} aria-label="Close"><X/></button>
+    <div className="feedback-split">
+      <div className="feedback-split-copy">
+        <h2 id="feedback-title">{isTestReel ? "Did you like this idea?" : "Tell us what would make ReelEstate better"}</h2>
+        <p>{isTestReel ? "This is a test listing. Please rate the idea and tell us what you liked or what we should improve." : "Every message is read by the team. Ideas, problems and praise are all welcome."}</p>
+        <small>Please don&apos;t share passwords, bank details or ID documents here.</small>
+      </div>
+      <div className="feedback-split-card">
+        <h3>Send feedback</h3>
+        {sent ? (
+          <div className="feedback-thanks"><Check/><h3>Thank you!</h3><p>{isTestReel?"Your rating and feedback have been recorded. Upload your own property reels for free.":"Your feedback has been received."}</p>{isTestReel&&onUpload?<button className="primary full" onClick={onUpload}><Plus/> Upload my reel for free</button>:<button className="primary full" onClick={onClose}>Done</button>}</div>
+        ) : (
+          <form onSubmit={submit}>
+            {!isTestReel ? (
+              <div className="feedback-topic-group">
+                <span>What is it about?</span>
+                <div className="feedback-topic-pills">
+                  {[["general","Idea"],["bug","Problem"],["posting","Other"]].map(([value,label])=>(
+                    <button type="button" key={value} className={category===value?"selected":""} onClick={()=>setCategory(value)}>{label}</button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <fieldset className="rating-field"><legend>Rate this idea *</legend><div>{[1,2,3,4,5].map(value=><button type="button" key={value} className={rating===value?"selected":""} onClick={()=>setRating(value)} aria-label={`${value} out of 5`}>{value}</button>)}</div></fieldset>
+            )}
+            <label>{isTestReel?"What did you think?":"Your message"}<textarea value={message} onChange={(e)=>setMessage(e.target.value)} required minLength={3} maxLength={isTestReel?1800:2000} placeholder={isTestReel?"Tell us what you liked about the idea or what could be better.":"Tell us what you noticed or what you'd like to see."}/></label>
+            <div className="feedback-optional-row">
+              <span>Name and email are optional</span>
+              <div className="form-grid two">
+                <input aria-label="Mobile number (optional)" value={mobile} onChange={(e)=>setMobile(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={20} placeholder="Name / mobile"/>
+                <input aria-label="Email (optional)" type="email" value={email} onChange={(e)=>setEmail(e.target.value)} maxLength={254} placeholder="Email"/>
+              </div>
+            </div>
+            {error&&<div className="form-error" role="alert"><CircleAlert size={16}/>{error}</div>}
+            <button className="primary full" disabled={busy}>{busy?<Loader2 className="spin"/>:null}{busy?"Sending…":"Send feedback"}</button>
+          </form>
+        )}
+      </div>
+    </div>
+  </div></div>;
 }
 
 function StaffMfaModal({ onVerified }: { onVerified: () => void }) {
@@ -562,7 +661,32 @@ function PropertyTile({
   const [playing, setPlaying] = useState(false);
   const [shortlisted, setShortlisted] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string>();
+  const [loadedVideoListingId, setLoadedVideoListingId] = useState("");
   const [videoBusy, setVideoBusy] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const previewIndex = [...listing.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 20;
+  const videoPreviewReady = Boolean(
+    listing.poster_url || loadedVideoListingId === listing.id,
+  );
+  useEffect(() => {
+    if (listing.video_path || !listing.instagram_media_id) return;
+    const token = localStorage.getItem("reelestate-instagram-access-token");
+    if (!token) return;
+    let cancelled = false;
+    void fetch(`/api/instagram/reels?media_id=${encodeURIComponent(listing.instagram_media_id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json() as { data?: Array<{ media_url?: string }>; error?: string };
+        if (!response.ok) throw new Error(body.error || "Unable to retrieve Instagram video.");
+        return body;
+      })
+      .then((body) => {
+        const url = body.data?.[0]?.media_url;
+        if (!cancelled && url) setVideoUrl(url);
+        else if (!cancelled) console.warn("Instagram reel has no direct video URL", listing.instagram_media_id);
+      })
+      .catch((error) => { if (!cancelled) console.warn("Could not retrieve Instagram reel video", error); });
+    return () => { cancelled = true; };
+  }, [listing.instagram_media_id, listing.video_path]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
@@ -581,14 +705,18 @@ function PropertyTile({
     if (isDummyListing(listing)) return;
     const v = videoRef.current;
     if (!v || videoBusy) return;
-    if (!listing.video_path) return;
-    if (!videoUrl) {
+    if (!listing.video_path && !videoUrl) return;
+    if (listing.video_path && !videoUrl && !listing.video_url) {
       setVideoBusy(true);
-      const { data } = await supabase.storage
+      const { data, error } = await supabase.storage
         .from("property-videos")
         .createSignedUrl(listing.video_path, 1800);
       setVideoBusy(false);
-      if (!data?.signedUrl) return;
+      if (error || !data?.signedUrl) {
+        setVideoError(true);
+        return;
+      }
+      setVideoError(false);
       setVideoUrl(data.signedUrl);
       v.src = data.signedUrl;
     }
@@ -629,20 +757,25 @@ function PropertyTile({
           }}
           aria-label={`${listing.title} property preview`}
           role="img"
-        /> : listing.instagram_source_url ? <iframe
-          className="instagram-listing-embed"
-          src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-          title={`${listing.title} Instagram reel`}
-          loading="lazy"
-          allow="autoplay; encrypted-media; picture-in-picture; web-share"
-          allowFullScreen
-        /> : <video
+        /> : listing.video_path || (listing.instagram_media_id && videoUrl) ? <>
+          {listing.poster_url && <div
+            className="tile-video-backdrop"
+            aria-hidden="true"
+            style={{ backgroundImage: `url("${listing.poster_url}")` }}
+          />}
+          <video
           ref={videoRef}
+          src={listing.video_path ? listing.video_url || videoUrl : videoUrl}
           poster={listing.poster_url}
           controls={playing}
           playsInline
-          preload="none"
+          preload="metadata"
           loop
+          onError={() => { setPlaying(false); setVideoError(true); }}
+          onLoadedData={() => {
+            setVideoError(false);
+            setLoadedVideoListingId(listing.id);
+          }}
           onPause={() => setPlaying(false)}
           onTimeUpdate={(event) => {
             const video = event.currentTarget;
@@ -655,12 +788,29 @@ function PropertyTile({
               recordEngagement(listing.id, "complete");
             }
           }}
-        />}
-        {!listing.instagram_source_url && <button
+        />
+        </> : listing.instagram_source_url ? <div className="instagram-reel-clip instagram-reel-card-preview">
+          <iframe
+            src={`${listing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
+            title={`${listing.title} Instagram Reel preview`}
+            allow="encrypted-media; picture-in-picture; web-share"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div> : <div className="listing-poster-fallback" role="img" aria-label={`${listing.title} property preview`} style={listing.poster_url ? { backgroundImage: `url("${listing.poster_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : { backgroundSize: "500% 400%", backgroundPosition: `${(previewIndex % 5) * 25}% ${Math.floor(previewIndex / 5) * 33.333}%` }}><span><Video/><b>Property walkthrough</b><small>Video coming soon</small></span></div>}
+        {!isDummyListing(listing) && listing.video_path && !videoPreviewReady && (
+          <div className="tile-video-placeholder" aria-hidden="true">
+            <Video />
+            <b>Property walkthrough</b>
+            <span>Tap play to preview this video</span>
+          </div>
+        )}
+        {(isDummyListing(listing) || listing.video_path || (listing.instagram_media_id && videoUrl)) && <button
           className={`tile-play${playing ? " is-playing" : ""}`}
           onClick={isDummyListing(listing) ? onDummyAction : toggle}
           disabled={videoBusy}
           aria-label={`${playing ? "Pause" : "Play"} ${listing.title}`}
+          title={videoError ? "Video could not be loaded. Tap to retry." : undefined}
         >
           {videoBusy ? (
             <Loader2 className="spin" />
@@ -670,26 +820,20 @@ function PropertyTile({
             <Play fill="currentColor" />
           )}
         </button>}
-        <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>
-        <span className="video-tag">
-          <Video /> {listing.instagram_source_url ? "Instagram reel" : "Video tour"}
-        </span>
-        <span className="reviewed-tag">
-          <ShieldCheck /> Video checked
-        </span>
+        {videoError && <span className="tile-video-error" role="status">Video unavailable · tap to retry</span>}
+        {!listing.instagram_source_url && <button type="button" className={`tile-shortlist${shortlisted ? " is-saved" : ""}`} onClick={toggleShortlist} aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"} aria-pressed={shortlisted}><Heart fill={shortlisted ? "currentColor" : "none"}/></button>}
+        {listing.video_path && <>
+          <span className="video-tag"><Video /> Video tour</span>
+          <span className="reviewed-tag"><ShieldCheck /> Video checked</span>
+        </>}
       </div>
       <div className="tile-body">
         <div className="tile-kicker">
-          <span>
-            {listing.property_type} · For {listing.purpose}
+          <span>{listing.property_type} · For {listing.purpose}</span>
+          <span className="tile-card-tools">
+            <span className="tile-views"><Eye />{listing.view_count || 0}</span>
+            <button onClick={share} aria-label="Share property"><Share2 /></button>
           </span>
-          <span className="tile-views">
-            <Eye />
-            {listing.view_count || 0}
-          </span>
-          <button onClick={share} aria-label="Share property">
-            <Share2 />
-          </button>
         </div>
         <h2>{listing.title}</h2>
         <p className="tile-location">
@@ -749,7 +893,133 @@ function PropertyTile({
   );
 }
 
-function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
+function PortalFooter({
+  onDiscover,
+  onPost,
+  onMyPosts,
+  onFeedback,
+}: {
+  onDiscover: () => void;
+  onPost: () => void;
+  onMyPosts: () => void;
+  onFeedback: () => void;
+}) {
+  return (
+    <footer className="portal-footer">
+      <div className="portal-footer-main">
+        <div>
+          <button type="button" className="portal-footer-brand" onClick={onDiscover}>
+            ReelEstate
+          </button>
+          <p>Property discovery through short video walkthroughs.</p>
+        </div>
+        <nav aria-label="Footer navigation">
+          <button type="button" onClick={onDiscover}>Discover</button>
+          <button type="button" onClick={onPost}>Post for free</button>
+          <button type="button" onClick={onMyPosts}>My posts</button>
+          <button type="button" onClick={onFeedback}>Feedback</button>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Use</a>
+        </nav>
+      </div>
+      <p className="portal-footer-note">
+        Listings are reviewed before publication. Ownership, contact identity and
+        availability are not independently verified, so confirm details with the
+        poster before you visit or pay.
+      </p>
+    </footer>
+  );
+}
+
+function ListingPreviewCard({
+  listing,
+  onDummyAction,
+}: {
+  listing: Listing;
+  onDummyAction: () => void;
+}) {
+  const [shortlisted, setShortlisted] = useState(false);
+  const previewIndex = [...listing.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 20;
+  const posterIndex = isDummyListing(listing) ? listing.poster_index : previewIndex;
+  const mediaStyle = listing.poster_url
+    ? { backgroundImage: `url("${listing.poster_url}")`, backgroundPosition: "center", backgroundSize: "cover" }
+    : {
+        backgroundImage: "url('/property-reel-contact-sheet.png')",
+        backgroundPosition: `${(posterIndex % 5) * 25}% ${Math.floor(posterIndex / 5) * 33.333}%`,
+        backgroundSize: "500% 400%",
+      };
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      setShortlisted(saved.includes(listing.id));
+    } catch {
+      setShortlisted(false);
+    }
+  }, [listing.id]);
+
+  function toggleShortlist() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("reelestate-shortlist-v1") || "[]") as string[];
+      const next = shortlisted
+        ? saved.filter((id) => id !== listing.id)
+        : [...new Set([...saved, listing.id])];
+      localStorage.setItem("reelestate-shortlist-v1", JSON.stringify(next));
+    } catch {
+      // Keep the preview usable if browser storage is unavailable.
+    }
+    setShortlisted((value) => !value);
+  }
+
+  const dummy = isDummyListing(listing);
+  return (
+    <article className="listing-preview-card">
+      <div className="listing-preview-media" style={mediaStyle}>
+        {dummy ? (
+          <button type="button" className="listing-preview-open" onClick={onDummyAction} aria-label={`View ${listing.title}`} />
+        ) : (
+          <a className="listing-preview-open" href={`/property/${listing.id}`} aria-label={`View ${listing.title}`} />
+        )}
+        <button
+          type="button"
+          className={`listing-preview-save${shortlisted ? " is-saved" : ""}`}
+          onClick={toggleShortlist}
+          aria-label={shortlisted ? "Remove from shortlist" : "Add to shortlist"}
+          aria-pressed={shortlisted}
+        >
+          <Heart fill={shortlisted ? "currentColor" : "none"} />
+        </button>
+      </div>
+      <div className="listing-preview-copy">
+        <h3>
+          {dummy ? (
+            <button type="button" onClick={onDummyAction}>{listing.title}</button>
+          ) : (
+            <a href={`/property/${listing.id}`}>{listing.title}</a>
+          )}
+        </h3>
+        <p>{listing.city} · {listing.property_type}</p>
+        <small>Video walkthrough · Shortlist to save</small>
+      </div>
+    </article>
+  );
+}
+
+function Marketplace({
+  activeFeedTab,
+  onRequireLogin,
+  onDiscover,
+  onPost,
+  onMyPosts,
+  onFeedback,
+}: {
+  onRequireLogin: () => void;
+  onDiscover: () => void;
+  onPost: () => void;
+  onMyPosts: () => void;
+  onFeedback: () => void;
+  activeFeedTab: "home" | "explore";
+}) {
   const PAGE_SIZE = 18;
   const [items, setItems] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -757,6 +1027,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [hasMore, setHasMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [purpose, setPurpose] = useState("sale");
+  const [searchQuery, setSearchQuery] = useState("");
   const [type, setType] = useState("all");
   const [city, setCity] = useState("all");
   const [locality, setLocality] = useState("all");
@@ -766,35 +1037,9 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   const [area, setArea] = useState("all");
   const [furnishing, setFurnishing] = useState("all");
   const [postedBy, setPostedBy] = useState("all");
-  const [layout, setLayout] = useState<"grid" | "feed">("grid");
-  const [showAllFilters, setShowAllFilters] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [databaseLocalitiesByCity, setDatabaseLocalitiesByCity] = useState<Record<string, string[]>>({});
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
-  const cities = Object.keys(CITY_LOCALITIES) as SupportedCity[];
-  const databaseLocalities = city === "all" ? [] : databaseLocalitiesByCity[city] || [];
-  const localities = useMemo(
-    () =>
-      city === "all"
-        ? []
-        : Array.from(
-            new Set([
-              ...CITY_LOCALITIES[city as SupportedCity],
-              ...databaseLocalities,
-            ]),
-          ).sort((a, b) => a.localeCompare(b)),
-    [databaseLocalities, city],
-  );
-  const availableLocalities = useMemo(() => {
-    const listingLocalities = items
-      .filter((item) => city === "all" || item.city === city)
-      .map((item) => item.locality)
-      .filter(Boolean);
-    return Array.from(new Set([
-      ...(city === "all" ? [] : localities),
-      ...listingLocalities,
-    ])).sort((a, b) => a.localeCompare(b));
-  }, [city, items, localities]);
-  const searchPropertyTypes = ["Apartment", "Villa", "Independent house", "Plot", "Commercial"];
   const fetchPage = useCallback(
     async (reset: boolean, cursor?: Listing) => {
       if (reset) setLoading(true);
@@ -835,7 +1080,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       const requests = searchPairs
         .filter(({ selectedType }) => !selectedType || type === "all" || type === selectedType)
         .map(({ selectedLocality, selectedType }) => supabase.rpc("get_public_feed", {
-          p_query: null,
+          p_query: searchQuery.trim() || null,
           p_purpose: purpose === "all" ? null : purpose,
           p_property_type: selectedType || (type === "all" ? null : type),
           p_city: city === "all" ? null : city,
@@ -874,17 +1119,26 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
           counts.map((row) => [row.listing_id, Number(row.view_count)]),
         );
         const withPosters = await Promise.all(
-          page.map(async (item) => ({
-            ...item,
-            view_count: countMap.get(item.id) || 0,
-            poster_url: item.poster_path
-              ? (
-                  await supabase.storage
+          page.map(async (item) => {
+            const [poster, video] = await Promise.all([
+              item.poster_path
+                ? supabase.storage
                     .from("property-posters")
                     .createSignedUrl(item.poster_path, 3600)
-                ).data?.signedUrl
-              : undefined,
-          })),
+                : Promise.resolve({ data: null }),
+              item.video_path
+                ? supabase.storage
+                    .from("property-videos")
+                    .createSignedUrl(item.video_path, 3600)
+                : Promise.resolve({ data: null }),
+            ]);
+            return {
+              ...item,
+              view_count: countMap.get(item.id) || 0,
+              poster_url: poster.data?.signedUrl,
+              video_url: video.data?.signedUrl,
+            };
+          }),
         );
         setItems((current) =>
           reset
@@ -911,12 +1165,13 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
       locality,
       postedBy,
       purpose,
+      searchQuery,
       selectedSearchOptions,
       type,
     ],
   );
   useEffect(() => {
-    const timer = window.setTimeout(() => void fetchPage(true), 0);
+    const timer = window.setTimeout(() => void fetchPage(true), searchQuery.trim() ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [fetchPage]);
   useEffect(() => {
@@ -935,6 +1190,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   }, [city]);
   const clear = () => {
     setPurpose("sale");
+    setSearchQuery("");
     setType("all");
     setCity("all");
     setLocality("all");
@@ -947,6 +1203,7 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
   };
   const visibleItems = useMemo(() => items.filter((listing) => {
     if (!isDummyListing(listing)) return true;
+    if (searchQuery.trim()) return false;
     if (purpose !== "all" && listing.purpose !== purpose) return false;
     if (type !== "all" && listing.property_type !== type) return false;
     if (city !== "all" && listing.city !== city) return false;
@@ -967,245 +1224,489 @@ function Marketplace({ onRequireLogin }: { onRequireLogin: () => void }) {
     if (area === "mid" && (sqft < 1000 || sqft > 2000)) return false;
     if (area === "large" && sqft <= 2000) return false;
     return true;
-  }), [items, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
+  }), [items, searchQuery, purpose, type, city, locality, selectedSearchOptions, budget, bedrooms, area, furnishing, postedBy]);
   const featuredListing = items[0];
-  const propertyTypes = [
-    { value: "all", label: "All properties" },
-    { value: "Apartment", label: "Apartments" },
-    { value: "Villa", label: "Villas" },
-    { value: "Independent house", label: "Independent houses" },
-    { value: "Plot", label: "Plots" },
+  const discoveryTypes = [
+    { value: "Apartment", label: "Apartment" },
+    { value: "Independent house", label: "House" },
+    { value: "Plot", label: "Plot" },
+    { value: "Commercial", label: "Shop" },
   ];
-  return (
-    <section className="marketplace">
-      <div className="market-hero">
-        <div className="market-hero-row">
-          <div className="market-hero-copy">
-            <span className="market-kicker"><Play fill="currentColor" /> Real estate, in motion</span>
-            <h1>See the property.<br /><em>before you visit.</em></h1>
-            <p>A better feel for your next home. Watch real walkthroughs, shortlist your favourites, and connect directly.</p>
-            <span className="market-review-note"><Check /> Every live listing is reviewed before publication.</span>
-          </div>
-          <article className="market-featured">
-            <div className={`market-featured-photo${featuredListing?.poster_url ? "" : " use-contact-sheet"}`} style={featuredListing?.poster_url
-              ? { backgroundImage: `url("${featuredListing.poster_url}")` }
-              : { backgroundImage: "url('/property-reel-contact-sheet.png')", backgroundPosition: "100% 0" }} />
-            <div className="market-featured-shade" />
-            <span className="market-featured-pill"><Play fill="currentColor" /> A home, not just a photo.</span>
-            {featuredListing && !isDummyListing(featuredListing)
-              ? <a className="market-featured-play" href={`/property/${featuredListing.id}`} aria-label="Watch featured property"><Play fill="currentColor" /></a>
-              : <button className="market-featured-play" type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })} aria-label="Explore property videos"><Play fill="currentColor" /></button>}
-            <div className="market-featured-caption">
-              <div><b>{featuredListing?.title || "Step inside your next chapter."}</b><span>{featuredListing ? `${featuredListing.locality}, ${featuredListing.city}` : "Real spaces. A whole new perspective."}</span></div>
-              <a href={featuredListing && !isDummyListing(featuredListing) ? `/property/${featuredListing.id}` : "#property-reels"}>Watch a reel <ArrowLeft className="market-arrow-up" /></a>
+  const selectPropertyType = (value: string) => {
+    setType(value);
+    setSelectedSearchOptions((current) => current.filter((option) => !option.startsWith("property:")));
+  };
+  const openDiscover = () => {
+    onDiscover();
+  };
+  const selectLocalityCard = (cityName: SupportedCity, localityName: string) => {
+    setCity(cityName);
+    const knownLocalities = [
+      ...CITY_LOCALITIES[cityName],
+      ...(databaseLocalitiesByCity[cityName] || []),
+    ];
+    if (knownLocalities.includes(localityName)) {
+      setLocality(localityName);
+      setSearchQuery("");
+    } else {
+      setLocality("all");
+      setSearchQuery(localityName);
+    }
+    setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
+    openDiscover();
+  };
+  const selectCityCard = (cityName: SupportedCity) => {
+    setCity(cityName);
+    setLocality("all");
+    setSearchQuery("");
+    setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
+    openDiscover();
+  };
+  const popularLocalities: { city: SupportedCity; items: string[] }[] = [
+    { city: "Raipur", items: ["Shankar Nagar", "Pandri", "Telibandha", "Devendra Nagar"] },
+    { city: "Bilaspur", items: ["Vyapar Vihar", "Sarkanda", "Link Road", "Seepat Road"] },
+    { city: "Bangalore", items: ["Whitefield", "Koramangala", "Indiranagar", "HSR Layout"] },
+  ];
+  const cityHighlights: { city: SupportedCity; subtitle: string; position: string }[] = [
+    { city: "Raipur", subtitle: "Video walkthroughs in the capital", position: "0% 0%" },
+    { city: "Bilaspur", subtitle: "Homes and plots across the city", position: "25% 0%" },
+    { city: "Bangalore", subtitle: "From apartments to independent homes", position: "50% 33.333%" },
+  ];
+  if (activeFeedTab === "explore") {
+    return (
+      <section className="marketplace market-discovery">
+        <div className="discovery-inner">
+          <div className="discovery-page-heading">
+            <div>
+              <h1>Discover properties</h1>
+              <p>Watch the walkthrough first, then shortlist what fits.</p>
             </div>
-          </article>
-        </div>
-        <form className="market-search-bar" onSubmit={(e) => { e.preventDefault(); document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" }); }}>
-          <div className="market-purpose-tabs" role="group" aria-label="Looking to buy or rent">
-            <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy a home</button>
-            <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent a home</button>
-          </div>
-          <label className="market-search-select"><span>City</span><select value={city} onChange={(e) => { setCity(e.target.value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}><option value="all">Select a city</option>{cities.map((value) => <option key={value}>{value}</option>)}</select></label>
-          <div className="market-search-query">
-            <span>Locality or property <small>Select all that apply</small></span>
-            <div className="market-multiselect-list" role="group" aria-label="Select localities and property types">
-              <div className="market-option-group"><b>Localities{city !== "all" ? ` in ${city}` : ""}</b><div>{availableLocalities.length ? availableLocalities.map((value) => { const option = `locality:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setLocality("all"); setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option]); }}>{value}</button>; }) : <small>{city === "all" ? "Choose a city to see localities" : "No localities available"}</small>}</div></div>
-              <div className="market-option-group"><b>Property type</b><div>{searchPropertyTypes.map((value) => { const option = `property:${value}`; const selected = selectedSearchOptions.includes(option); return <button type="button" key={option} className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => setSelectedSearchOptions((current) => selected ? current.filter((item) => item !== option) : [...current, option])}>{value}</button>; })}</div></div>
-            </div>
-          </div>
-          <label className="market-search-select market-budget"><span>Budget</span><select value={budget} onChange={(e) => setBudget(e.target.value)}><option value="all">Any budget</option><option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option><option value="mid">{purpose === "rent" ? "₹25k–₹50k" : "₹1 Cr–₹3 Cr"}</option><option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option></select></label>
-          <button className="market-search-submit" type="submit">Find {selectedSearchOptions.length ? `(${selectedSearchOptions.length})` : "a property"} <Search /></button>
-        </form>
-          <div className="market-city-shortcuts"><span>Start exploring</span>{cities.slice(0, 5).map((value) => <button type="button" key={value} className={city === value ? "selected" : ""} onClick={() => { setCity(value); setLocality("all"); setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:"))); }}>{value} <ArrowLeft /></button>)}</div>
-      </div>
-      <section className="market-properties" aria-labelledby="property-reels">
-      <div className="results-head" id="property-reels">
-        <div><span className="eyebrow">Properties for you</span><h2>Homes worth a closer look.</h2><p className="results-subtitle">Real walkthroughs, reviewed listings, and a better feel before you visit.</p></div>
-        <div className="market-results-meta"><span>{visibleItems.length} {visibleItems.length === 1 ? "listing" : "listings"}</span><span className="newest-label">Newest first</span></div>
-      </div>
-      <div className="market-property-tools">
-        <div className="market-property-chips" aria-label="Quick property type filters">{propertyTypes.map((option) => <button type="button" key={option.value} className={(type === option.value ? "selected" : "")} onClick={() => setType(option.value)}>{option.label}</button>)}</div>
-        <button type="button" className={`market-all-filters${showAllFilters ? " selected" : ""}`} aria-expanded={showAllFilters} onClick={() => setShowAllFilters((value) => !value)}><SlidersHorizontal /> All filters</button>
-      </div>
-      <div className={`filter-row${showAllFilters ? " is-open" : ""}`} aria-label="Property filters">
-        <span>
-          <SlidersHorizontal /> Filters
-        </span>
-        <select
-          value={purpose}
-          onChange={(e) => {
-            setPurpose(e.target.value);
-            setBudget("all");
-          }}
-          aria-label="Purpose"
-        >
-          <option value="all">Buy or rent</option>
-          <option value="sale">Buy</option>
-          <option value="rent">Rent</option>
-        </select>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          aria-label="Property type"
-        >
-          <option value="all">Property type</option>
-          <option>Apartment</option>
-          <option>Villa</option>
-          <option>Independent house</option>
-          <option>Plot</option>
-          <option>Commercial</option>
-        </select>
-        <select
-          value={city}
-          onChange={(e) => {
-            setCity(e.target.value);
-            setLocality("all");
-          }}
-          aria-label="City"
-        >
-          <option value="all">All cities</option>
-          {cities.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <select
-          value={locality}
-          onChange={(e) => setLocality(e.target.value)}
-          aria-label="Locality"
-          disabled={city === "all"}
-        >
-          <option value="all">
-            {city === "all" ? "Select city first" : "All localities"}
-          </option>
-          {localities.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-        <select
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-          aria-label="Budget"
-        >
-          <option value="all">Any budget</option>
-          <option value="low">
-            {purpose === "rent" ? "Under ₹25k" : "Under ₹1 Cr"}
-          </option>
-          <option value="mid">
-            {purpose === "rent" ? "₹25k – ₹50k" : "₹1 Cr – ₹3 Cr"}
-          </option>
-          <option value="high">
-            {purpose === "rent" ? "Above ₹50k" : "Above ₹3 Cr"}
-          </option>
-        </select>
-        <select
-          value={bedrooms}
-          onChange={(e) => setBedrooms(e.target.value)}
-          aria-label="Bedrooms"
-        >
-          <option value="all">Any BHK</option>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <option key={value} value={value}>
-              {value} BHK
-            </option>
-          ))}
-        </select>
-        <select
-          value={area}
-          onChange={(e) => setArea(e.target.value)}
-          aria-label="Area"
-        >
-          <option value="all">Any area</option>
-          <option value="small">Under 1,000 sq.ft.</option>
-          <option value="mid">1,000–2,000 sq.ft.</option>
-          <option value="large">Above 2,000 sq.ft.</option>
-        </select>
-        <select
-          value={furnishing}
-          onChange={(e) => setFurnishing(e.target.value)}
-          aria-label="Furnishing"
-        >
-          <option value="all">Any furnishing</option>
-          <option value="unfurnished">Unfurnished</option>
-          <option value="semi_furnished">Semi-furnished</option>
-          <option value="fully_furnished">Fully furnished</option>
-        </select>
-        <select
-          value={postedBy}
-          onChange={(e) => setPostedBy(e.target.value)}
-          aria-label="Posted by"
-        >
-          <option value="all">Posted by anyone</option>
-          <option value="owner">Owner</option>
-          <option value="broker">Broker</option>
-          <option value="builder">Builder</option>
-        </select>
-        <button className="clear-filters" onClick={clear}>
-          Clear all
-        </button>
-      </div>
-      {loading ? (
-        <div className="market-loading">
-          <Loader2 className="spin" /> Loading properties…
-        </div>
-      ) : loadError && !visibleItems.length ? (
-        <div className="empty-panel">
-          <CircleAlert />
-          <h2>Unable to load properties</h2>
-          <p>{loadError}</p>
-          <button className="primary" onClick={() => void fetchPage(true)}>
-            Try again
-          </button>
-        </div>
-      ) : visibleItems.length ? (
-        <>
-          <div className={`property-grid${layout === "feed" ? " feed-layout" : ""}`}>
-            {visibleItems.map((x) => (
-              <PropertyTile
-                key={x.id}
-                listing={x}
-                onRequireLogin={onRequireLogin}
-                onDummyAction={() => setFeedbackListing(x)}
-              />
-            ))}
-          </div>
-          {hasMore && (
-            <div className="load-more">
+            <div className="discovery-heading-meta">
+              <span className="discovery-count-line">
+                {visibleItems.length} walkthrough{visibleItems.length === 1 ? "" : "s"} · Newest first
+              </span>
               <button
-                className="primary"
-                disabled={loadingMore}
-                onClick={() => void fetchPage(false, items.at(-1))}
+                type="button"
+                className="discovery-filter-toggle"
+                aria-expanded={showMobileFilters}
+                onClick={() => setShowMobileFilters((value) => !value)}
               >
-                {loadingMore ? <Loader2 className="spin" /> : <ChevronDown />}
-                {loadingMore ? "Loading…" : "Load more properties"}
+                <SlidersHorizontal /> {showMobileFilters ? "Hide filters" : "Filters"}
               </button>
             </div>
-          )}
-          {loadError && <p className="pagination-error">{loadError}</p>}
-        </>
-      ) : (
-        <div className="empty-panel">
-          <Search />
-          <h2>{items.length ? "No homes match these filters" : city !== "all" ? `We’re adding properties in ${city}.` : "We’re adding reviewed video properties."}</h2>
-          <p>{items.length ? "Try another locality, property type or budget." : "Check back soon for walkthroughs you can explore, compare and contact directly."}</p>
-          <div className={marketStyles.emptyActions}>
-            {items.length ? <button className="primary" onClick={clear}>Reset filters</button> : <button className="primary" onClick={onRequireLogin}><Plus /> Post a property</button>}
-            {city !== "all" && <button className={marketStyles.emptyReset} onClick={clear}>Explore all cities</button>}
+          </div>
+          <div className="discovery-layout">
+            <aside className={`discovery-sidebar${showMobileFilters ? " is-open" : ""}`}>
+              <form
+                className="discovery-filter-panel"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setShowMobileFilters(false);
+                  document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                <h2>Filters</h2>
+                <label className="discovery-search-field">
+                  <span>Search</span>
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Keyword or Instagram ID"
+                    maxLength={120}
+                  />
+                </label>
+                <fieldset className="discovery-filter-group">
+                  <legend>Buy or rent</legend>
+                  <div className="discovery-pill-grid two">
+                    <button
+                      type="button"
+                      className={purpose === "sale" ? "selected" : ""}
+                      aria-pressed={purpose === "sale"}
+                      onClick={() => { setPurpose("sale"); setBudget("all"); }}
+                    >
+                      Buy
+                    </button>
+                    <button
+                      type="button"
+                      className={purpose === "rent" ? "selected" : ""}
+                      aria-pressed={purpose === "rent"}
+                      onClick={() => { setPurpose("rent"); setBudget("all"); }}
+                    >
+                      Rent
+                    </button>
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Property type</legend>
+                  <div className="discovery-pill-grid two">
+                    {discoveryTypes.map((option) => (
+                      <button
+                        type="button"
+                        key={option.value}
+                        className={type === option.value ? "selected" : ""}
+                        aria-pressed={type === option.value}
+                        onClick={() => selectPropertyType(type === option.value ? "all" : option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Bedrooms</legend>
+                  <div className="discovery-pill-grid bedrooms">
+                    {[1, 2, 3, 4].map((value) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={bedrooms === String(value) ? "selected" : ""}
+                        aria-pressed={bedrooms === String(value)}
+                        onClick={() => setBedrooms(bedrooms === String(value) ? "all" : String(value))}
+                      >
+                        {value}{value === 4 ? "+" : ""}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="discovery-filter-group discovery-select-field">
+                  <span>Budget</span>
+                  <select value={budget} onChange={(event) => setBudget(event.target.value)}>
+                    <option value="all">Min – Max</option>
+                    <option value="low">Under {purpose === "rent" ? "₹25k" : "₹1 Cr"}</option>
+                    <option value="mid">{purpose === "rent" ? "₹25k – ₹50k" : "₹1 Cr – ₹3 Cr"}</option>
+                    <option value="high">Above {purpose === "rent" ? "₹50k" : "₹3 Cr"}</option>
+                  </select>
+                </label>
+                <fieldset className="discovery-filter-group">
+                  <legend>Furnishing</legend>
+                  <div className="discovery-pill-grid one">
+                    {[
+                      ["fully_furnished", "Furnished"],
+                      ["semi_furnished", "Semi-furnished"],
+                      ["unfurnished", "Unfurnished"],
+                    ].map(([value, label]) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={furnishing === value ? "selected" : ""}
+                        aria-pressed={furnishing === value}
+                        onClick={() => setFurnishing(furnishing === value ? "all" : value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="discovery-filter-group">
+                  <legend>Posted by</legend>
+                  <div className="discovery-pill-grid three">
+                    {[
+                      ["owner", "Owner"],
+                      ["broker", "Broker"],
+                      ["builder", "Builder"],
+                    ].map(([value, label]) => (
+                      <button
+                        type="button"
+                        key={value}
+                        className={postedBy === value ? "selected" : ""}
+                        aria-pressed={postedBy === value}
+                        onClick={() => setPostedBy(postedBy === value ? "all" : value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="discovery-filter-group discovery-select-field">
+                  <span>Sort by</span>
+                  <select aria-label="Sort by" value="newest" disabled>
+                    <option value="newest">Newest first</option>
+                  </select>
+                </label>
+                <div className="discovery-filter-divider" />
+                <button className="discovery-apply" type="submit">Apply filters</button>
+                <button className="discovery-clear" type="button" onClick={clear}>Clear all</button>
+              </form>
+            </aside>
+            <section className="discovery-results" id="property-reels" aria-label="Property walkthroughs">
+              {(city !== "all" || locality !== "all") && (
+                <div className="discovery-active-chips">
+                  {city !== "all" && (
+                    <button type="button" onClick={() => { setCity("all"); setLocality("all"); }}>
+                      {city} <X />
+                    </button>
+                  )}
+                  {locality !== "all" && (
+                    <button type="button" onClick={() => setLocality("all")}>
+                      {locality} <X />
+                    </button>
+                  )}
+                </div>
+              )}
+              {loading ? (
+                <div className="market-loading"><Loader2 className="spin" /> Loading properties…</div>
+              ) : loadError && !visibleItems.length ? (
+                <div className="empty-panel">
+                  <CircleAlert />
+                  <h2>Unable to load properties</h2>
+                  <p>{loadError}</p>
+                  <button className="primary" onClick={() => void fetchPage(true)}>Try again</button>
+                </div>
+              ) : visibleItems.length ? (
+                <>
+                  <div className="discovery-card-grid">
+                    {visibleItems.map((listing) => (
+                      <ListingPreviewCard
+                        key={listing.id}
+                        listing={listing}
+                        onDummyAction={() => setFeedbackListing(listing)}
+                      />
+                    ))}
+                  </div>
+                  {hasMore && (
+                    <div className="discovery-load-more">
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={() => void fetchPage(false, items.at(-1))}
+                      >
+                        {loadingMore && <Loader2 className="spin" />}
+                        {loadingMore ? "Loading…" : "Load more"}
+                      </button>
+                    </div>
+                  )}
+                  {loadError && <p className="pagination-error">{loadError}</p>}
+                </>
+              ) : (
+                <div className="empty-panel">
+                  <Search />
+                  <h2>{items.length ? "No homes match these filters" : city !== "all" ? `We’re adding properties in ${city}.` : "We’re adding reviewed video properties."}</h2>
+                  <p>{items.length ? "Try another property type, budget or keyword." : "Check back soon for walkthroughs you can explore, compare and contact directly."}</p>
+                  <div className={marketStyles.emptyActions}>
+                    {items.length ? <button className="primary" onClick={clear}>Reset filters</button> : <button className="primary" onClick={onPost}><Plus /> Post a property</button>}
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         </div>
-      )}
+        <PortalFooter onDiscover={() => { window.scrollTo({ top: 0, behavior: "smooth" }); }} onPost={onPost} onMyPosts={onMyPosts} onFeedback={onFeedback} />
+        {feedbackListing && <FeedbackModal listing={feedbackListing} onClose={() => setFeedbackListing(null)} onUpload={() => { setFeedbackListing(null); onRequireLogin(); }} />}
       </section>
-      <section className="market-how">
-        <div className="market-how-heading"><span className="eyebrow">A clearer way to find a home</span><h2>From first look to front door.</h2></div>
-        <div className="market-how-steps">
-          <article><span className="market-step-icon"><Search /></span><b>Find your kind of place</b><p>Search by city, locality, property type, and budget.</p></article>
-          <article><span className="market-step-icon"><Play fill="currentColor" /></span><b>Take a video walkthrough</b><p>Get a better sense of the space before planning a visit.</p></article>
-          <article><span className="market-step-icon"><MessageCircle /></span><b>Talk directly</b><p>Shortlist a home and connect with its listing contact.</p></article>
+    );
+  }
+  return (
+    <section className="marketplace market-home">
+      <div className="home-hero">
+        <div className="home-hero-copy">
+          <h1>See the property<br />before you visit.</h1>
+          <p>Short video walkthroughs from owners and brokers. Watch, shortlist, then call or WhatsApp the person who posted it.</p>
+          <form className="home-hero-search" onSubmit={(event) => { event.preventDefault(); openDiscover(); }}>
+            <div className="home-hero-intents" role="group" aria-label="Looking to buy or rent">
+              <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy</button>
+              <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent</button>
+              <button type="button" className="home-hero-post" onClick={onPost}>Post a property</button>
+            </div>
+            <div className="home-hero-search-pill">
+              <label className="sr-only" htmlFor="home-search-input">City, locality or property name</label>
+              <input
+                id="home-search-input"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="City, locality or property name"
+                maxLength={120}
+              />
+              <button type="submit">Search</button>
+            </div>
+            <small className="home-hero-review">Live listings are reviewed before they go up. Confirm ownership and availability before you visit.</small>
+          </form>
+        </div>
+        <div className="home-hero-visual">
+          <div
+            className="home-hero-photo"
+            style={featuredListing?.poster_url
+              ? { backgroundImage: `url("${featuredListing.poster_url}")`, backgroundPosition: "center", backgroundSize: "cover" }
+              : { backgroundImage: "url('/property-reel-contact-sheet.png')", backgroundPosition: "50% 66.666%", backgroundSize: "500% 400%" }}
+          />
+          {featuredListing && !isDummyListing(featuredListing)
+            ? <a className="home-hero-photo-link" href={`/property/${featuredListing.id}`} aria-label="Watch featured property" />
+            : <button className="home-hero-photo-link" type="button" onClick={openDiscover} aria-label="Explore property videos" />}
+        </div>
+      </div>
+
+      <section className="home-types-section" aria-labelledby="market-home-types-heading">
+        <div className="home-section-inner">
+          <h2 id="market-home-types-heading">Explore by property type</h2>
+          <div className="home-type-grid">
+            {[
+              ["Apartment", "Apartments", "Flats and homes"],
+              ["Independent house", "Houses", "Independent homes"],
+              ["Plot", "Plots", "Land and layouts"],
+              ["Commercial", "Shops and offices", "Commercial spaces"],
+              ["Villa", "Villas", "Gated homes"],
+              ["all", "PG and rooms", "Shared stays"],
+            ].map(([value, title, description]) => (
+              <button type="button" key={title} onClick={() => { selectPropertyType(value); openDiscover(); }}>
+                <b>{title}</b>
+                <small>{description}</small>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
-      <section className="market-post-cta"><div><span className="eyebrow">Have a property to share?</span><h2>Put your place in the picture.</h2><p>Post a walkthrough and help the right people find their next home.</p></div><button type="button" onClick={onRequireLogin}>Post your property <ArrowRight /></button></section>
-      <footer className="market-footer"><a className="market-footer-brand" href="#top">reelestate<span>.</span></a><span>Real homes. Real walkthroughs.</span><button type="button" onClick={() => document.getElementById("property-reels")?.scrollIntoView({ behavior: "smooth" })}>Explore listings <ArrowRight /></button></footer>
-      {feedbackListing&&<FeedbackModal listing={feedbackListing} onClose={()=>setFeedbackListing(null)} onUpload={()=>{setFeedbackListing(null);onRequireLogin()}}/>}
+
+      <section className="home-featured-section" aria-labelledby="property-reels">
+        <div className="home-section-inner">
+          <div className="home-featured-heading" id="property-reels">
+            <div>
+              <h2>Featured walkthroughs</h2>
+              <p>Recently posted by owners and brokers.</p>
+            </div>
+            <button type="button" onClick={openDiscover}>View all</button>
+          </div>
+          {loading ? (
+            <div className="home-featured-grid" aria-label="Loading featured walkthroughs">
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="home-skeleton-card" aria-hidden="true">
+                  <div className="home-skeleton-media" />
+                  <div className="home-skeleton-line wide" />
+                  <div className="home-skeleton-line narrow" />
+                </div>
+              ))}
+            </div>
+          ) : loadError && !visibleItems.length ? (
+            <div className="empty-panel">
+              <CircleAlert />
+              <h2>Unable to load properties</h2>
+              <p>{loadError}</p>
+              <button className="primary" onClick={() => void fetchPage(true)}>
+                Try again
+              </button>
+            </div>
+          ) : visibleItems.length ? (
+            <div className="home-featured-grid">
+              {visibleItems.slice(0, 3).map((listing) => (
+                <ListingPreviewCard
+                  key={listing.id}
+                  listing={listing}
+                  onDummyAction={() => setFeedbackListing(listing)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="empty-panel">
+              <Search />
+              <h2>We’re adding reviewed video properties.</h2>
+              <p>Check back soon for walkthroughs you can explore, compare and contact directly.</p>
+              <div className={marketStyles.emptyActions}>
+                <button className="primary" onClick={onPost}><Plus /> Post a property</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="home-localities-section" aria-labelledby="market-localities-heading">
+        <div className="home-section-inner">
+          <h2 id="market-localities-heading">Popular localities</h2>
+          <div className="home-locality-groups">
+            {popularLocalities.map(({ city: cityName, items: cityLocalities }) => (
+              <article key={cityName}>
+                <h3>{cityName}</h3>
+                <div>
+                  {cityLocalities.map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      onClick={() => selectLocalityCard(cityName, name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-steps-section" aria-labelledby="home-steps-heading">
+        <div className="home-section-inner">
+          <h2 id="home-steps-heading">Watch. Shortlist. Contact. Visit.</h2>
+          <div className="home-steps-grid">
+            <article className="is-accent">
+              <span>WATCH</span>
+              <p>Short walkthroughs from owners and brokers, shot on a phone.</p>
+            </article>
+            <article>
+              <span>SHORTLIST</span>
+              <p>Save the places that fit and come back to them later.</p>
+            </article>
+            <article>
+              <span>CONTACT</span>
+              <p>Call or WhatsApp the person who posted the property.</p>
+            </article>
+            <article>
+              <span>VISIT</span>
+              <p>Go in person only once the video has earned it.</p>
+            </article>
+          </div>
+          <p className="home-steps-note">Every walkthrough is a real place, filmed by the person who knows it best.</p>
+        </div>
+      </section>
+
+      <section className="home-cities-section" aria-labelledby="market-cities-heading">
+        <div className="home-section-inner">
+          <h2 id="market-cities-heading">Browse by city</h2>
+          <div className="home-city-grid">
+            {cityHighlights.map(({ city: cityName, subtitle, position }) => (
+              <button
+                type="button"
+                key={cityName}
+                className="home-city-card"
+                onClick={() => selectCityCard(cityName)}
+              >
+                <div
+                  className="home-city-photo"
+                  style={{
+                    backgroundImage: "url('/property-reel-contact-sheet.png')",
+                    backgroundPosition: position,
+                    backgroundSize: "500% 400%",
+                  }}
+                />
+                <h3>{cityName}</h3>
+                <p>{subtitle}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-cta-band" aria-labelledby="home-cta-heading">
+        <div className="home-cta-copy">
+          <h2 id="home-cta-heading">Have a place to show?<br />Post it as a video.</h2>
+          <p>Posting is free. Film a short walkthrough on your phone, and let buyers and renters see the place before they make the trip.</p>
+          <button type="button" onClick={onPost}>Post for free</button>
+        </div>
+        <div
+          className="home-cta-photo"
+          style={{
+            backgroundImage: "url('/property-reel-contact-sheet.png')",
+            backgroundPosition: "75% 33.333%",
+            backgroundSize: "500% 400%",
+          }}
+        />
+      </section>
+
+      <PortalFooter
+        onDiscover={openDiscover}
+        onPost={onPost}
+        onMyPosts={onMyPosts}
+        onFeedback={onFeedback}
+      />
+      {feedbackListing && <FeedbackModal listing={feedbackListing} onClose={() => setFeedbackListing(null)} onUpload={() => { setFeedbackListing(null); onRequireLogin(); }} />}
     </section>
   );
 }
@@ -1214,15 +1715,19 @@ function PostForm({
   user,
   accountType,
   onDone,
+  onRequireLogin,
+  onOpenInstagramImport,
   initial,
   instagramReel,
   instagramQueuePosition,
   instagramQueueTotal,
   onClearInstagramImport,
 }: {
-  user: Session["user"];
+  user?: Session["user"] | null;
   accountType?: Profile["account_type"];
   onDone: () => void;
+  onRequireLogin?: () => void;
+  onOpenInstagramImport?: () => void;
   initial?: Listing;
   instagramReel?: ImportedInstagramReel;
   instagramQueuePosition: number;
@@ -1237,6 +1742,16 @@ function PostForm({
   const [error, setError] = useState("");
   const [video, setVideo] = useState<File | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
+  const [mediaSource, setMediaSource] = useState<"instagram" | "upload">(
+    initial
+      ? initial.instagram_source_url && !initial.video_path
+        ? "instagram"
+        : "upload"
+      : instagramReel
+        ? "upload"
+        : "instagram",
+  );
+  const [instagramUrl, setInstagramUrl] = useState(initial?.instagram_source_url || "");
   const [duration, setDuration] = useState(
     initial?.video_duration_seconds || 0,
   );
@@ -1269,7 +1784,7 @@ function PostForm({
   const [propertyCity, setPropertyCity] = useState<SupportedCity>(initialCity);
   const [propertyLocality, setPropertyLocality] =
     useState<string>(initialLocality);
-
+  const normalizedInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
   useEffect(() => {
     if (!instagramReel || initial || video) return;
     let active = true;
@@ -1356,19 +1871,28 @@ function PostForm({
   };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!user) {
+      onRequireLogin?.();
+      return;
+    }
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const targetStatus = submitter?.value === "draft" ? "draft" : "pending_review";
     setSubmissionStatus(targetStatus);
     const form = new FormData(e.currentTarget);
-    if (submitter?.value === "preview") {
-      setPreviewData(Object.fromEntries(Array.from(form.entries()).map(([key, value]) => [key, String(value)])));
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    const canonicalInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
+    if (mediaSource === "instagram" && !canonicalInstagramUrl) {
+      setError("Enter a public Instagram Reel or post link using /reel/, /reels/ or /p/.");
       return;
     }
-    if ((!initial && (!video || !poster)) || (video && !poster)) {
+    if (mediaSource === "upload" && ((!initial && (!video || !poster)) || (video && !poster))) {
       setError(
         "Choose a compatible property video and wait for its thumbnail.",
       );
+      return;
+    }
+    if (submitter?.value === "preview") {
+      setPreviewData(Object.fromEntries(Array.from(form.entries()).map(([key, value]) => [key, String(value)])));
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     setBusy(true);
@@ -1376,9 +1900,9 @@ function PostForm({
     setError("");
     const id = initial?.id || crypto.randomUUID();
     const ext = video?.name.split(".").pop()?.toLowerCase() || "mp4";
-    const path = initial?.video_path || `${user.id}/${id}.${ext}`;
-    const posterPath = initial?.poster_path || `${user.id}/${id}.jpg`;
-    if (video) {
+    const path = mediaSource === "upload" ? initial?.video_path || `${user.id}/${id}.${ext}` : null;
+    const posterPath = mediaSource === "upload" ? initial?.poster_path || `${user.id}/${id}.jpg` : null;
+    if (video && path) {
       const upload = await supabase.storage
         .from("property-videos")
         .upload(path, video, {
@@ -1392,7 +1916,7 @@ function PostForm({
       }
     }
     setProgress(55);
-    if (poster) {
+    if (poster && posterPath) {
       const posterUpload = await supabase.storage
         .from("property-posters")
         .upload(posterPath, poster, {
@@ -1400,7 +1924,7 @@ function PostForm({
           upsert: Boolean(initial),
         });
       if (posterUpload.error) {
-        if (!initial)
+        if (!initial && path)
           await supabase.storage.from("property-videos").remove([path]);
         setError("The thumbnail could not be uploaded. Please try again.");
         setBusy(false);
@@ -1423,7 +1947,7 @@ function PostForm({
       contact_phone: form.get("phone"),
       video_path: path,
       poster_path: posterPath,
-      video_duration_seconds: duration,
+      video_duration_seconds: mediaSource === "upload" ? duration : null,
       furnishing_status: form.get("furnishing"),
       ownership_type: purpose === "sale" ? form.get("ownership") : null,
       possession_status: purpose === "sale" ? form.get("possession") : null,
@@ -1450,7 +1974,9 @@ function PostForm({
       project_name: form.get("project_name") || null,
       posted_by: form.get("posted_by"),
       amenities,
-      instagram_source_url: instagramReel?.permalink || null,
+      instagram_source_url: mediaSource === "instagram" ? canonicalInstagramUrl : instagramReel?.permalink || null,
+      instagram_media_id: mediaSource === "instagram" ? null : instagramReel?.id || null,
+      instagram_access_token: mediaSource === "instagram" ? null : instagramReel ? localStorage.getItem(INSTAGRAM_TOKEN_KEY) : null,
     };
     const { error } = await supabase.functions.invoke(
       "finalize-property-listing",
@@ -1459,8 +1985,8 @@ function PostForm({
     if (error) {
       if (!initial)
         await Promise.all([
-          supabase.storage.from("property-videos").remove([path]),
-          supabase.storage.from("property-posters").remove([posterPath]),
+          path ? supabase.storage.from("property-videos").remove([path]) : Promise.resolve({ error: null }),
+          posterPath ? supabase.storage.from("property-posters").remove([posterPath]) : Promise.resolve({ error: null }),
         ]);
       setError(await submissionError(error));
       setBusy(false);
@@ -1486,7 +2012,7 @@ function PostForm({
     <section className="workspace publisher-preview publisher-form">
       <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
       <div className="publisher-preview-layout">
-        <div className="publisher-preview-media">{preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
+        <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
         <article className="publisher-preview-card">
           <span className="eyebrow">{previewData.type} · For {purpose}</span>
           <h2>{previewData.title}</h2>
@@ -1501,55 +2027,66 @@ function PostForm({
   );
 
   return (
-    <section className="workspace publisher-form">
-      <header className="section-head">
-        <div>
-          <span className="eyebrow">
-            {initial ? "Correct and resubmit" : "Create a listing"}
-          </span>
+    <section className="workspace publisher-form post-redesign">
+      <div className="post-redesign-grid">
+        <div className="post-guide-col">
           <h1>
-            {initial ? "Address the feedback," : "Show the space,"}
+            {initial ? "Address the feedback," : "Post your property"}
             <br />
-            <em>{initial ? "then send it back." : "not just the specs."}</em>
+            {initial ? "then send it back." : "in a short video"}
           </h1>
+          <div className="post-guide-steps">
+            <article className="is-accent">
+              <h2>Paste a Reel or upload</h2>
+              <p>Use an Instagram Reel you&apos;ve already posted, or upload a walkthrough from your phone.</p>
+            </article>
+            <article>
+              <h2>Add the basics</h2>
+              <p>Tell people the city, locality, property type and asking price.</p>
+            </article>
+            <article>
+              <h2>Share your contact</h2>
+              <p>Your WhatsApp number is shown on the listing so people can reach you.</p>
+            </article>
+          </div>
+          <p className="post-guide-note">Posting is free. Listings are reviewed before they go live.</p>
         </div>
-        <div className="review-note">
-          <ShieldCheck />
-          <span>
-            <b>Free to upload</b>
-            <small>Your listing goes live after review and approval.</small>
-          </span>
-        </div>
-      </header>
-      <form className="post-layout" onSubmit={submit}>
-        <div className="video-uploader">
-          {preview ? (
-            <video src={preview} controls playsInline />
-          ) : (
-            <label className="drop">
-              <Upload />
-              <b>Drop your property video here</b>
-              <span>MP4 or MOV · up to 200 MB</span>
-              <input
-                type="file"
-                accept="video/mp4,video/quicktime"
-                onChange={(e) => select(e.target.files?.[0])}
-              />
-            </label>
+
+        <form className="post-form-card" onSubmit={submit}>
+          <h2>{initial ? "Edit property details" : "Add your property"}</h2>
+          {!initial && (
+            <div className="post-source-pills" role="group" aria-label="Choose listing video source">
+              <button
+                type="button"
+                className={mediaSource === "instagram" ? "selected" : ""}
+                aria-pressed={mediaSource === "instagram"}
+                onClick={() => { setMediaSource("instagram"); setError(""); }}
+              >
+                Reel link
+              </button>
+              <button
+                type="button"
+                className={mediaSource === "upload" ? "selected" : ""}
+                aria-pressed={mediaSource === "upload"}
+                onClick={() => { setMediaSource("upload"); setError(""); }}
+              >
+                Upload
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    onRequireLogin?.();
+                    return;
+                  }
+                  onOpenInstagramImport?.();
+                }}
+              >
+                Instagram
+              </button>
+            </div>
           )}
-          {preview && (
-            <label className="replace">
-              Replace video
-              <input
-                type="file"
-                accept="video/mp4,video/quicktime"
-                onChange={(e) => select(e.target.files?.[0])}
-              />
-            </label>
-          )}
-        </div>
-        <div className="listing-fields">
-          <h2>Property details</h2>
+
           {instagramReel && (
             <div className="instagram-import-banner">
               <span className="eyebrow">Step 2 · Confirm property details</span>
@@ -1563,107 +2100,101 @@ function PostForm({
               )}
             </div>
           )}
-          <div className="form-grid two">
+
+          {mediaSource === "instagram" ? (
+            <div className="post-media-block">
+              <label>
+                Instagram Reel link
+                <input
+                  name="instagram_url"
+                  type="url"
+                  value={instagramUrl}
+                  onChange={(event) => { setInstagramUrl(event.target.value); setError(""); }}
+                  placeholder="https://www.instagram.com/reel/..."
+                  required
+                  maxLength={2048}
+                />
+              </label>
+              {normalizedInstagramUrl && (
+                <div className="instagram-link-preview post-inline-embed">
+                  <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="post-media-block">
+              {preview ? (
+                <div className="post-video-preview-wrap">
+                  <video src={preview} controls playsInline />
+                  <label className="replace">
+                    Replace video
+                    <input
+                      type="file"
+                      accept="video/mp4,video/quicktime"
+                      onChange={(e) => select(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label className="drop post-drop-compact">
+                  <Upload />
+                  <b>Drop your property video here</b>
+                  <span>MP4 or MOV · up to 200 MB</span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime"
+                    onChange={(e) => select(e.target.files?.[0])}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          <div className="post-fields-stack">
             <label>
-              Listing title
+              Property name
               <input
                 name="title"
                 defaultValue={importedTitle}
-                placeholder="Sunlit 3 BHK with garden view"
+                placeholder="e.g. 2 BHK near the station"
                 required
                 minLength={5}
               />
             </label>
-            <label>
-              Property type
-              <select
-                name="type"
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-                required
-              >
-                <option value="Apartment">Apartment</option>
-                <option value="Villa">Villa</option>
-                <option value="Independent house">Independent house</option>
-                <option value="Plot">Plot</option>
-                <option value="Commercial">Commercial</option>
-              </select>
-            </label>
-            <label>
-              Purpose
-              <select
-                name="purpose"
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value as "sale" | "rent")}
-              >
-                <option value="sale">For sale</option>
-                <option value="rent">For rent</option>
-              </select>
-            </label>
-            <label>
-              {purpose === "sale" ? "Total sale price (₹)" : "Monthly rent (₹)"}
-              <input
-                name="price"
-                defaultValue={initial ? initial.price_minor / 100 : instagramReel?.listingDetails?.price || undefined}
-                type="number"
-                min="1"
-                placeholder={purpose === "sale" ? "8500000" : "25000"}
-                required
-              />
-            </label>
-            <label>
-              Posted by
-              <select
-                name="posted_by"
-                defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
-                required
-              >
-                <option value="owner">Property owner</option>
-                <option value="broker">Broker</option>
-                <option value="builder">Builder / developer</option>
-              </select>
-            </label>
-            <label>
-              Project / society name
-              <input
-                name="project_name"
-                defaultValue={initial?.project_name}
-                maxLength={120}
-                placeholder="Optional"
-              />
-            </label>
-            <label>
-              City
-              <select
-                name="city"
-                value={propertyCity}
-                onChange={(e) => {
-                  const next = e.target.value as SupportedCity;
-                  setPropertyCity(next);
-                  setPropertyLocality(CITY_LOCALITIES[next][0]);
-                }}
-                required
-              >
-                {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map(
-                  (value) => (
+            <div className="form-grid two">
+              <label>
+                City
+                <select
+                  name="city"
+                  value={propertyCity}
+                  onChange={(e) => {
+                    const next = e.target.value as SupportedCity;
+                    setPropertyCity(next);
+                    setPropertyLocality(CITY_LOCALITIES[next][0]);
+                  }}
+                  required
+                >
+                  {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map(
+                    (value) => (
+                      <option key={value}>{value}</option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <label>
+                Locality
+                <select
+                  value={propertyLocality}
+                  onChange={(e) => setPropertyLocality(e.target.value)}
+                  required
+                >
+                  {CITY_LOCALITIES[propertyCity].map((value) => (
                     <option key={value}>{value}</option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label>
-              Locality
-              <select
-                value={propertyLocality}
-                onChange={(e) => setPropertyLocality(e.target.value)}
-                required
-              >
-                {CITY_LOCALITIES[propertyCity].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-                <option value="__custom__">Other / Add new locality</option>
-              </select>
-            </label>
+                  ))}
+                  <option value="__custom__">Other / Add new locality</option>
+                </select>
+              </label>
+            </div>
             {propertyLocality === "__custom__" && (
               <label>
                 New locality
@@ -1681,278 +2212,346 @@ function PostForm({
             {propertyLocality !== "__custom__" && (
               <input type="hidden" name="locality" value={propertyLocality} />
             )}
-            {!["Plot", "Commercial"].includes(propertyType) && (
+            <div className="form-grid two">
               <label>
-                Bedrooms
-                <input
-                  name="bedrooms"
-                  defaultValue={initial?.bedrooms}
-                  type="number"
-                  min="0"
-                  max="20"
-                  placeholder="3"
-                />
-              </label>
-            )}
-            {propertyType !== "Plot" && (
-              <label>
-                Bathrooms
-                <input
-                  name="bathrooms"
-                  defaultValue={initial?.bathrooms}
-                  type="number"
-                  min="0"
-                  max="20"
-                  placeholder="2"
-                />
-              </label>
-            )}
-            <label>
-              {propertyType === "Plot"
-                ? "Plot area (sq.ft.)"
-                : "Carpet area (sq.ft.)"}
-              <input
-                name="carpet_area"
-                defaultValue={initial?.carpet_area_sqft}
-                type="number"
-                min="1"
-                placeholder="1250"
-                required
-              />
-            </label>
-            {propertyType !== "Plot" && (
-              <>
-                <label>
-                  Built-up area (sq.ft.)
-                  <input
-                    name="builtup_area"
-                    defaultValue={initial?.builtup_area_sqft}
-                    type="number"
-                    min="1"
-                    placeholder="1500"
-                  />
-                </label>
-                <label>
-                  Property age (years)
-                  <input
-                    name="property_age"
-                    defaultValue={initial?.property_age_years ?? 0}
-                    type="number"
-                    min="0"
-                    max="200"
-                  />
-                </label>
-                <label>
-                  Floor number
-                  <input
-                    name="floor"
-                    defaultValue={initial?.floor_number ?? 0}
-                    type="number"
-                    min="-5"
-                    max="200"
-                  />
-                </label>
-                <label>
-                  Total floors
-                  <input
-                    name="total_floors"
-                    type="number"
-                    min="0"
-                    max="200"
-                    defaultValue={initial?.total_floors}
-                  />
-                </label>
-                <label>
-                  Parking spaces
-                  <input
-                    name="parking"
-                    defaultValue={initial?.parking_spaces ?? 0}
-                    type="number"
-                    min="0"
-                    max="50"
-                  />
-                </label>
-              </>
-            )}
-            <label>
-              Facing
-              <select name="facing" defaultValue={initial?.facing || ""}>
-                <option value="">Not specified</option>
-                {[
-                  "north",
-                  "north_east",
-                  "east",
-                  "south_east",
-                  "south",
-                  "south_west",
-                  "west",
-                  "north_west",
-                ].map((value) => (
-                  <option key={value} value={value}>
-                    {value.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {propertyType !== "Plot" && (
-              <label>
-                Furnishing
+                Property type
                 <select
-                  name="furnishing"
-                  defaultValue={initial?.furnishing_status || "unfurnished"}
+                  name="type"
+                  value={propertyType}
+                  onChange={(e) => setPropertyType(e.target.value)}
                   required
                 >
-                  <option value="unfurnished">Unfurnished</option>
-                  <option value="semi_furnished">Semi-furnished</option>
-                  <option value="fully_furnished">Fully furnished</option>
+                  <option value="Apartment">Apartment</option>
+                  <option value="Villa">Villa</option>
+                  <option value="Independent house">Independent house</option>
+                  <option value="Plot">Plot</option>
+                  <option value="Commercial">Commercial</option>
                 </select>
               </label>
-            )}
-            {purpose === "sale" ? (
-              <>
-                <label>
-                  Ownership type
-                  <select
-                    name="ownership"
-                    defaultValue={initial?.ownership_type || "freehold"}
-                    required
-                  >
-                    <option value="freehold">Freehold</option>
-                    <option value="leasehold">Leasehold</option>
-                    <option value="power_of_attorney">Power of attorney</option>
-                    <option value="cooperative_society">
-                      Co-operative society
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  Possession status
-                  <select
-                    name="possession"
-                    defaultValue={initial?.possession_status || "ready_to_move"}
-                    required
-                  >
-                    <option value="ready_to_move">Ready to move</option>
-                    <option value="under_construction">
-                      Under construction
-                    </option>
-                  </select>
-                </label>
-              </>
-            ) : (
-              <>
-                <label>
-                  Security deposit (₹)
-                  <input
-                    name="security_deposit"
-                    defaultValue={
-                      initial?.security_deposit_minor != null
-                        ? initial.security_deposit_minor / 100
-                        : undefined
-                    }
-                    type="number"
-                    min="0"
-                    placeholder="50000"
-                    required
-                  />
-                </label>
-                <label>
-                  Available from
-                  <input
-                    name="available_from"
-                    type="date"
-                    defaultValue={initial?.available_from}
-                    required
-                  />
-                </label>
-                <label>
-                  Monthly maintenance (₹)
-                  <input
-                    name="maintenance"
-                    defaultValue={
-                      initial?.maintenance_minor != null
-                        ? initial.maintenance_minor / 100
-                        : 0
-                    }
-                    type="number"
-                    min="0"
-                  />
-                </label>
-                {!["Plot", "Commercial"].includes(propertyType) && (
-                  <label>
-                    Preferred tenant
-                    <select
-                      name="tenant_preference"
-                      defaultValue={initial?.tenant_preference || "any"}
-                      required
-                    >
-                      <option value="any">Any</option>
-                      <option value="family">Family</option>
-                      <option value="bachelor">Bachelor</option>
-                      <option value="company">Company lease</option>
-                    </select>
-                  </label>
-                )}
-              </>
-            )}
-          </div>
-          {propertyType !== "Plot" && (
-            <fieldset className="amenities">
-              <legend>Amenities</legend>
-              {[
-                "Lift",
-                "Parking",
-                "Power backup",
-                "Security",
-                "Gym",
-                "Swimming pool",
-                "Garden",
-                "Clubhouse",
-              ].map((value) => (
-                <label key={value}>
-                  <input
-                    type="checkbox"
-                    name="amenities"
-                    value={value}
-                    defaultChecked={initial?.amenities?.includes(value)}
-                  />
-                  {value}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <label>
-            Description
-            <textarea
-              name="description"
-              defaultValue={initial?.description || importedDescription}
-              placeholder="What makes this property special? Mention the layout, light, amenities and surroundings."
-              minLength={20}
-              maxLength={2000}
-              required
-            />
-          </label>
-          <div className="form-grid two">
+              <label>
+                Purpose
+                <select
+                  name="purpose"
+                  value={purpose}
+                  onChange={(e) => setPurpose(e.target.value as "sale" | "rent")}
+                >
+                  <option value="sale">For sale</option>
+                  <option value="rent">For rent</option>
+                </select>
+              </label>
+            </div>
+            <div className="form-grid two">
+              <label>
+                {purpose === "sale" ? "Asking price (₹)" : "Monthly rent (₹)"}
+                <input
+                  name="price"
+                  defaultValue={initial ? initial.price_minor / 100 : instagramReel?.listingDetails?.price || undefined}
+                  type="number"
+                  min="1"
+                  placeholder="Enter the price"
+                  required
+                />
+              </label>
+              <label>
+                {propertyType === "Plot" ? "Plot area (sq.ft.)" : "Area (sq.ft.)"}
+                <input
+                  name="carpet_area"
+                  defaultValue={initial?.carpet_area_sqft}
+                  type="number"
+                  min="1"
+                  placeholder="1250"
+                  required
+                />
+              </label>
+            </div>
             <label>
-              Contact number
+              WhatsApp number
               <input
                 name="phone"
-                defaultValue={initial?.contact_phone || user.phone || "+91 "}
+                defaultValue={initial?.contact_phone || user?.phone || "+91 "}
+                placeholder="For people to reach you"
                 required
               />
             </label>
             <label>
-              Preferred contact
-              <select
-                name="contact"
-                defaultValue={initial?.contact_preference || "both"}
-              >
-                <option value="both">Call or WhatsApp</option>
-                <option value="call">Call only</option>
-                <option value="whatsapp">WhatsApp only</option>
-              </select>
+              Description
+              <textarea
+                name="description"
+                defaultValue={initial?.description || importedDescription}
+                placeholder="What makes this property special? Mention layout, natural light and surroundings."
+                minLength={20}
+                maxLength={2000}
+                required
+              />
             </label>
           </div>
+
+          <details className="post-more-details">
+            <summary>More property details &amp; amenities</summary>
+            <div className="form-grid two">
+              <label>
+                Posted by
+                <select
+                  name="posted_by"
+                  defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
+                  required
+                >
+                  <option value="owner">Property owner</option>
+                  <option value="broker">Broker</option>
+                  <option value="builder">Builder / developer</option>
+                </select>
+              </label>
+              <label>
+                Preferred contact
+                <select
+                  name="contact"
+                  defaultValue={initial?.contact_preference || "both"}
+                >
+                  <option value="both">Call or WhatsApp</option>
+                  <option value="call">Call only</option>
+                  <option value="whatsapp">WhatsApp only</option>
+                </select>
+              </label>
+              <label>
+                Project / society name
+                <input
+                  name="project_name"
+                  defaultValue={initial?.project_name}
+                  maxLength={120}
+                  placeholder="Optional"
+                />
+              </label>
+              {!["Plot", "Commercial"].includes(propertyType) && (
+                <label>
+                  Bedrooms
+                  <input
+                    name="bedrooms"
+                    defaultValue={initial?.bedrooms}
+                    type="number"
+                    min="0"
+                    max="20"
+                    placeholder="3"
+                  />
+                </label>
+              )}
+              {propertyType !== "Plot" && (
+                <label>
+                  Bathrooms
+                  <input
+                    name="bathrooms"
+                    defaultValue={initial?.bathrooms}
+                    type="number"
+                    min="0"
+                    max="20"
+                    placeholder="2"
+                  />
+                </label>
+              )}
+              {propertyType !== "Plot" && (
+                <>
+                  <label>
+                    Built-up area (sq.ft.)
+                    <input
+                      name="builtup_area"
+                      defaultValue={initial?.builtup_area_sqft}
+                      type="number"
+                      min="1"
+                      placeholder="1500"
+                    />
+                  </label>
+                  <label>
+                    Property age (years)
+                    <input
+                      name="property_age"
+                      defaultValue={initial?.property_age_years ?? 0}
+                      type="number"
+                      min="0"
+                      max="200"
+                    />
+                  </label>
+                  <label>
+                    Floor number
+                    <input
+                      name="floor"
+                      defaultValue={initial?.floor_number ?? 0}
+                      type="number"
+                      min="-5"
+                      max="200"
+                    />
+                  </label>
+                  <label>
+                    Total floors
+                    <input
+                      name="total_floors"
+                      type="number"
+                      min="0"
+                      max="200"
+                      defaultValue={initial?.total_floors}
+                    />
+                  </label>
+                  <label>
+                    Parking spaces
+                    <input
+                      name="parking"
+                      defaultValue={initial?.parking_spaces ?? 0}
+                      type="number"
+                      min="0"
+                      max="50"
+                    />
+                  </label>
+                </>
+              )}
+              <label>
+                Facing
+                <select name="facing" defaultValue={initial?.facing || ""}>
+                  <option value="">Not specified</option>
+                  {[
+                    "north",
+                    "north_east",
+                    "east",
+                    "south_east",
+                    "south",
+                    "south_west",
+                    "west",
+                    "north_west",
+                  ].map((value) => (
+                    <option key={value} value={value}>
+                      {value.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {propertyType !== "Plot" && (
+                <label>
+                  Furnishing
+                  <select
+                    name="furnishing"
+                    defaultValue={initial?.furnishing_status || "unfurnished"}
+                    required
+                  >
+                    <option value="unfurnished">Unfurnished</option>
+                    <option value="semi_furnished">Semi-furnished</option>
+                    <option value="fully_furnished">Fully furnished</option>
+                  </select>
+                </label>
+              )}
+              {purpose === "sale" ? (
+                <>
+                  <label>
+                    Ownership type
+                    <select
+                      name="ownership"
+                      defaultValue={initial?.ownership_type || "freehold"}
+                      required
+                    >
+                      <option value="freehold">Freehold</option>
+                      <option value="leasehold">Leasehold</option>
+                      <option value="power_of_attorney">Power of attorney</option>
+                      <option value="cooperative_society">
+                        Co-operative society
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Possession status
+                    <select
+                      name="possession"
+                      defaultValue={initial?.possession_status || "ready_to_move"}
+                      required
+                    >
+                      <option value="ready_to_move">Ready to move</option>
+                      <option value="under_construction">
+                        Under construction
+                      </option>
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label>
+                    Security deposit (₹)
+                    <input
+                      name="security_deposit"
+                      defaultValue={
+                        initial?.security_deposit_minor != null
+                          ? initial.security_deposit_minor / 100
+                          : undefined
+                      }
+                      type="number"
+                      min="0"
+                      placeholder="50000"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Available from
+                    <input
+                      name="available_from"
+                      type="date"
+                      defaultValue={initial?.available_from}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Monthly maintenance (₹)
+                    <input
+                      name="maintenance"
+                      defaultValue={
+                        initial?.maintenance_minor != null
+                          ? initial.maintenance_minor / 100
+                          : 0
+                      }
+                      type="number"
+                      min="0"
+                    />
+                  </label>
+                  {!["Plot", "Commercial"].includes(propertyType) && (
+                    <label>
+                      Preferred tenant
+                      <select
+                        name="tenant_preference"
+                        defaultValue={initial?.tenant_preference || "any"}
+                        required
+                      >
+                        <option value="any">Any</option>
+                        <option value="family">Family</option>
+                        <option value="bachelor">Bachelor</option>
+                        <option value="company">Company lease</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+            {propertyType !== "Plot" && (
+              <fieldset className="amenities">
+                <legend>Amenities</legend>
+                {[
+                  "Lift",
+                  "Parking",
+                  "Power backup",
+                  "Security",
+                  "Gym",
+                  "Swimming pool",
+                  "Garden",
+                  "Clubhouse",
+                ].map((value) => (
+                  <label key={value}>
+                    <input
+                      type="checkbox"
+                      name="amenities"
+                      value={value}
+                      defaultChecked={initial?.amenities?.includes(value)}
+                    />
+                    {value}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </details>
+
+          <p className="post-upload-hint">Upload a video instead of a Reel link if you don&apos;t have one posted yet.</p>
+
           {error && (
             <div className="form-error">
               <CircleAlert size={16} />
@@ -1964,19 +2563,22 @@ function PostForm({
               <i style={{ width: `${progress}%` }} />
             </div>
           )}
-          <div className={marketStyles.postSubmitActions}>
-            {!initial && <button type="submit" name="listing_status" value="preview" className="secondary submit" disabled={busy}>Check listing preview</button>}
-            {!initial && <button type="submit" name="listing_status" value="draft" className="secondary submit" disabled={busy}>
-              {busy && submissionStatus === "draft" ? <Loader2 className="spin" /> : <Check />}
-              {busy && submissionStatus === "draft" ? "Saving draft…" : "Save as draft"}
-            </button>}
-            <button type="submit" name="listing_status" value="pending_review" className="primary submit" disabled={busy}>
-              {busy && submissionStatus === "pending_review" ? <Loader2 className="spin" /> : <Send />} {" "}
-              {busy && submissionStatus === "pending_review" ? "Uploading…" : initial ? "Resubmit for review" : "Submit for review"}
-            </button>
-          </div>
-        </div>
-      </form>
+
+          <button type="submit" name="listing_status" value="pending_review" className="post-submit-pill" disabled={busy}>
+            {busy && submissionStatus === "pending_review" ? <Loader2 className="spin" /> : null}
+            {busy && submissionStatus === "pending_review" ? (mediaSource === "instagram" ? "Submitting…" : "Uploading…") : initial ? "Resubmit for review" : "Post for free"}
+          </button>
+
+          {!initial && (
+            <div className="post-secondary-actions">
+              <button type="submit" name="listing_status" value="preview" disabled={busy}>Check preview</button>
+              <button type="submit" name="listing_status" value="draft" disabled={busy}>
+                {busy && submissionStatus === "draft" ? "Saving draft…" : "Save as draft"}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
     </section>
   );
 }
@@ -2107,6 +2709,12 @@ function InstagramReelPicker({
   const [lastFetchAt, setLastFetchAt] = useState<Date | null>(null);
   const [reels, setReels] = useState<ImportedInstagramReel[]>([]);
   const [alreadySavedCount, setAlreadySavedCount] = useState(0);
+  const [deletingListingId, setDeletingListingId] = useState<string | null>(null);
+  const [listingActionError, setListingActionError] = useState("");
+  const [availabilityChangingId, setAvailabilityChangingId] = useState<string | null>(null);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilityOverrides, setAvailabilityOverrides] = useState<Record<string, boolean>>({});
+  const [deletedListingIds, setDeletedListingIds] = useState<Set<string>>(() => new Set());
   const [selectedReelIds, setSelectedReelIds] = useState<string[]>([]);
   const [reelSearch, setReelSearch] = useState("");
   const [reelSort, setReelSort] = useState<"newest" | "oldest">("newest");
@@ -2115,6 +2723,9 @@ function InstagramReelPicker({
   const [reelFieldErrors, setReelFieldErrors] = useState<Record<string, string[]>>({});
   const selectAllRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(true);
+  const [loadingSaved, setLoadingSaved] = useState(true);
+  const [fetching, setFetching] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveProgress, setSaveProgress] = useState("");
   const [notice, setNotice] = useState("");
@@ -2122,8 +2733,89 @@ function InstagramReelPicker({
   const [postedBy, setPostedBy] = useState<"owner" | "broker" | "builder">(accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner");
   const profileInstagramId = profile?.instagram_id || "";
 
+  async function sharePublisherCatalogue() {
+    if (!profile?.public_handle) return;
+    const url = `${window.location.origin}/broker/${profile.public_handle}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      window.prompt("Copy your public listing link", url);
+    }
+  }
+
+  async function deleteListing(listing: Listing) {
+    if (!window.confirm(`Permanently delete “${listing.title}”? This cannot be undone.`)) return;
+    setDeletingListingId(listing.id);
+    setListingActionError("");
+    let deleted = false;
+    try {
+      const { error: deleteError } = await supabase.rpc("delete_my_listing", {
+        p_listing_id: listing.id,
+      });
+      if (deleteError) {
+        console.error("Listing deletion failed", { code: deleteError.code });
+        setListingActionError("The listing could not be deleted. Please retry.");
+        return;
+      }
+
+      deleted = true;
+      setDeletedListingIds((current) => new Set([...current, listing.id]));
+      setReels((current) => current.filter((reel) => reel.listingId !== listing.id));
+      onSaved();
+
+      const mediaDeletes = await Promise.all([
+        listing.video_path
+          ? supabase.storage.from("property-videos").remove([listing.video_path])
+          : Promise.resolve({ error: null }),
+        listing.poster_path
+          ? supabase.storage.from("property-posters").remove([listing.poster_path])
+          : Promise.resolve({ error: null }),
+      ]);
+      if (mediaDeletes.some((result) => result.error)) {
+        setListingActionError("The listing was deleted, but its stored video or thumbnail could not be removed.");
+      }
+    } catch (error) {
+      console.error("Listing deletion request failed", error);
+      setListingActionError(
+        deleted
+          ? "The listing was deleted, but its stored video or thumbnail could not be removed."
+          : "The listing could not be deleted. Please retry.",
+      );
+    } finally {
+      setDeletingListingId(null);
+    }
+  }
+
+  function isListingAvailable(listing: Listing) {
+    return availabilityOverrides[listing.id] ?? listing.is_available !== false;
+  }
+
+  async function toggleListingAvailability(listing: Listing) {
+    if (listing.status !== "published") return;
+    const nextAvailable = !isListingAvailable(listing);
+    setAvailabilityChangingId(listing.id);
+    setAvailabilityError("");
+    try {
+      const { data, error: availabilityUpdateError } = await supabase.rpc("set_my_listing_availability", {
+        p_listing_id: listing.id,
+        p_is_available: nextAvailable,
+      });
+      if (availabilityUpdateError) throw availabilityUpdateError;
+      if (data !== nextAvailable) throw new Error("Listing availability update returned an unexpected result.");
+      setAvailabilityOverrides((current) => ({ ...current, [listing.id]: nextAvailable }));
+      onSaved();
+    } catch (error) {
+      console.error("Listing availability update failed", error);
+      setAvailabilityError("The listing availability could not be updated. Please retry.");
+    } finally {
+      setAvailabilityChangingId(null);
+    }
+  }
+
   const loadStoredReels = useCallback(async () => {
-    setBusy(true);
+    setLoadingSaved(true);
     setError("");
     try {
       const [{ data: storedDrafts, error: draftsError }, { data: ownListings, error: listingsError }] = await Promise.all([
@@ -2147,6 +2839,7 @@ function InstagramReelPicker({
       const submitted = savedListings.map((item) => ({
         id: item.instagram_media_id!,
         listingId: item.id,
+        videoPath: item.video_path,
         caption: item.title || "Instagram property reel",
         media_type: "VIDEO" as const,
         media_url: "",
@@ -2175,13 +2868,16 @@ function InstagramReelPicker({
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Saved Instagram listings could not be loaded.");
     } finally {
-      setBusy(false);
+      setLoadingSaved(false);
     }
   }, [contactPhone, ownerId]);
 
   const fetchReels = useCallback(async () => {
     const token = localStorage.getItem(INSTAGRAM_TOKEN_KEY);
     if (!token) return;
+    setFetching(true);
+    setError("");
+    setNotice("");
     try {
       const loadSavedMediaIds = async () => {
         const { data, error } = await supabase.rpc("get_my_instagram_media_ids");
@@ -2202,14 +2898,16 @@ function InstagramReelPicker({
         throw error;
       };
 
-      const [response, savedMediaIds, storedDraftsResponse] = await Promise.all([
+      const [response, savedMediaIds, storedDraftsResponse, ownListingsResponse] = await Promise.all([
         fetch("/api/instagram/reels", {
           headers: { Authorization: `Bearer ${token}` },
         }),
         loadSavedMediaIds(),
         supabase.from("instagram_reel_drafts").select("instagram_media_id,permalink,username,caption,timestamp,details").eq("owner_id", ownerId),
+        supabase.rpc("get_my_listings"),
       ]);
       if (storedDraftsResponse.error) throw storedDraftsResponse.error;
+      if (ownListingsResponse.error) throw ownListingsResponse.error;
       if (!response.ok) throw new Error("Unable to fetch your reels.");
       const json = (await response.json()) as { data?: ImportedInstagramReel[] };
       const fetchedUsername = json.data?.find((item) => item.username)?.username?.replace(/^@/, "");
@@ -2228,10 +2926,10 @@ function InstagramReelPicker({
         onSaved();
       }
       const fetched = (json.data || []).map((item) => {
-        const mediaUrl = item.media_url || item.thumbnail_url || "";
+        const mediaUrl = item.media_url || "";
         return {
           id: item.id,
-          listingId: savedMediaIds.has(item.id) ? item.id : undefined,
+          listingId: undefined,
           caption: item.caption || "Imported from Instagram",
           media_type: item.media_type || "VIDEO",
           media_url: mediaUrl,
@@ -2252,7 +2950,41 @@ function InstagramReelPicker({
         isDraft: true,
       }));
       const draftIds = new Set(databaseDrafts.map((draft) => draft.id));
-      const next = [...fetched.filter((reel) => !reel.listingId && !draftIds.has(reel.id)), ...databaseDrafts];
+      const savedListings = ((ownListingsResponse.data || []) as Listing[]).filter((item) => item.instagram_media_id);
+      const fetchedById = new Map(fetched.map((reel) => [reel.id, reel]));
+      let repairedCount = 0;
+      let repairFailedCount = 0;
+      for (const listing of savedListings.filter((item) => !item.video_path)) {
+        const mediaId = listing.instagram_media_id!;
+        const reel = fetchedById.get(mediaId);
+        if (!reel?.media_url) {
+          repairFailedCount += 1;
+          continue;
+        }
+        try {
+          const { data: repaired, error: repairError } = await supabase.functions.invoke("save-instagram-listing", {
+            body: {
+              id: listing.id,
+              instagram_media_id: mediaId,
+              instagram_source_url: listing.instagram_source_url || reel.permalink,
+              instagram_access_token: token,
+              video_duration_seconds: listing.video_duration_seconds || 1,
+              media_only: true,
+            },
+          });
+          if (repairError) throw repairError;
+          listing.video_path = repaired?.video_path || null;
+          listing.poster_path = repaired?.poster_path || null;
+          repairedCount += 1;
+        } catch (repairError) {
+          console.warn("Unable to refresh stored Instagram reel media", mediaId, repairError);
+          repairFailedCount += 1;
+        }
+      }
+      const next = [
+        ...fetched.filter((reel) => !savedMediaIds.has(reel.id) && !draftIds.has(reel.id)),
+        ...databaseDrafts.map((draft) => ({ ...draft, ...fetchedById.get(draft.id), id: draft.id, isDraft: true })),
+      ];
       let savedDetails: Record<string, ImportedReelDetails> = {};
       for (const draft of storedDraftsResponse.data || []) {
         if (draft.details && typeof draft.details === "object") savedDetails[draft.instagram_media_id] = draft.details as ImportedReelDetails;
@@ -2267,10 +2999,20 @@ function InstagramReelPicker({
       }
       const savedPostingRole = (storedDraftsResponse.data || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
       if (savedPostingRole?.postedBy) setPostedBy(savedPostingRole.postedBy as typeof postedBy);
-      setReels((current) => {
-        const submitted = current.filter((reel) => Boolean(reel.listingId));
-        return Array.from(new Map([...next, ...submitted].map((reel) => [reel.id, reel])).values());
-      });
+      const submitted = savedListings.map((item) => ({
+        id: item.instagram_media_id!,
+        listingId: item.id,
+        videoPath: item.video_path,
+        media_url: fetchedById.get(item.instagram_media_id!)?.media_url || "",
+        thumbnail_url: fetchedById.get(item.instagram_media_id!)?.thumbnail_url,
+        username: fetchedById.get(item.instagram_media_id!)?.username,
+        caption: item.title || "Instagram property reel",
+        media_type: "VIDEO" as const,
+        permalink: item.instagram_source_url || `https://www.instagram.com/reel/${item.instagram_media_id}/`,
+        timestamp: item.created_at,
+        listingStatus: item.status,
+      }));
+      setReels(Array.from(new Map([...next, ...submitted].map((reel) => [reel.id, reel])).values()));
       setSelectedReelIds((current) => current.filter((id) => next.some((reel) => reel.id === id)));
       setExpandedReelIds((current) => current.filter((id) => next.some((reel) => reel.id === id)));
       const detailsByReel = Object.fromEntries(next.map((reel) => {
@@ -2293,6 +3035,11 @@ function InstagramReelPicker({
       setReelDetails(detailsByReel);
       localStorage.setItem(instagramReelDraftStorageKey(), JSON.stringify(detailsByReel));
       setLastFetchAt(new Date());
+      const foundCount = next.filter((reel) => !("isDraft" in reel && reel.isDraft)).length;
+      if (repairedCount) setNotice(`${repairedCount} saved listing ${repairedCount === 1 ? "video is" : "videos are"} now ready to play. ${foundCount} new reels found.`);
+      else if (repairFailedCount) setError(`${repairFailedCount} saved reel ${repairFailedCount === 1 ? "video could not" : "videos could not"} be imported. Reconnect Instagram and fetch reels again.`);
+      else if (foundCount === 0) setNotice("Instagram connected successfully, but it returned no new reels. Your saved drafts and listings are still available in their stages.");
+      else setNotice(`${foundCount} new Instagram reels found. Your saved drafts and listings are still available in their stages.`);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -2300,7 +3047,7 @@ function InstagramReelPicker({
           : "Your reels could not be loaded right now.",
       );
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }, [contactPhone, profileInstagramId, ownerId]);
 
@@ -2315,10 +3062,10 @@ function InstagramReelPicker({
   }, []);
 
   function connect() {
-    setBusy(true);
     setError("");
     setReelSearch("");
     if (localStorage.getItem(INSTAGRAM_TOKEN_KEY)) {
+      setActiveStage("Initial");
       void fetchReels();
       return;
     }
@@ -2351,7 +3098,7 @@ function InstagramReelPicker({
 const visibleSelectableReels = activeStage === "Initial" ? visibleReels : activeStage === "Draft" ? visibleDrafts : [];
   const reviewReels = submittedReels.filter((reel) => reel.listingStatus === "pending_review");
   const liveReels = submittedReels.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published");
-  const studioListings = listings.filter((listing) => !listing.instagram_media_id);
+  const studioListings = listings.filter((listing) => !listing.instagram_media_id && !deletedListingIds.has(listing.id));
   const draftListings = studioListings.filter((listing) => listing.status === "draft");
   const reviewListings = studioListings.filter((listing) => listing.status === "pending_review");
   const liveListings = studioListings.filter((listing) => listing.status === "approved" || listing.status === "published");
@@ -2483,13 +3230,15 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
           }, { onConflict: "instagram_media_id" });
           if (draftError) throw new Error(["42501", "23505"].includes(draftError.code || "") ? "This Reel is already saved to another Reelestate account." : "This Reel could not be saved as a draft. Please retry.");
           savedCount += 1;
-          setReels((current) => current.filter((item) => item.id !== reel.id));
+          setReels((current) => current.map((item) => item.id === reel.id ? { ...item, isDraft: true } : item));
           setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
           continue;
         }
-        const { error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
+        const listingId = reel.listingId || crypto.randomUUID();
+        if (!reel.media_url) throw new Error("Fetch reels again to load this video before submitting it.");
+        const { data: savedListing, error: saveError } = await supabase.functions.invoke("save-instagram-listing", {
           body: {
-            id: reel.listingId || crypto.randomUUID(),
+            id: listingId,
             status: targetStatus,
             title: details.title.trim(),
             property_type: details.propertyType,
@@ -2500,8 +3249,6 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
             description: details.description.trim(),
             contact_preference: "both",
             contact_phone: details.contactPhone.trim(),
-            video_path: null,
-            poster_path: null,
             video_duration_seconds: 1,
             furnishing_status: null,
             ownership_type: details.purpose === "sale" ? "freehold" : null,
@@ -2532,7 +3279,9 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
         await supabase.from("instagram_reel_drafts").delete().eq("owner_id", ownerId).eq("instagram_media_id", reel.id);
 
         savedCount += 1;
-        setReels((current) => current.filter((item) => item.id !== reel.id));
+        setReels((current) => current.map((item) => item.id === reel.id
+          ? { ...item, listingId, videoPath: savedListing?.video_path || null, listingStatus: targetStatus, listingDetails: details }
+          : item));
         setSelectedReelIds((current) => current.filter((id) => id !== reel.id));
         try {
           const draftKey = instagramReelDraftStorageKey();
@@ -2550,6 +3299,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
 
     if (savedCount > 0) {
       if (targetStatus === "pending_review") setAlreadySavedCount((current) => current + savedCount);
+      setActiveStage(targetStatus === "pending_review" ? "Review" : "Draft");
       setNotice(targetStatus === "draft"
         ? `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} saved to My Listings as ${savedCount === 1 ? "a draft" : "drafts"}. Submit ${savedCount === 1 ? "it" : "them"} for review whenever you are ready.`
         : `${savedCount} ${savedCount === 1 ? "listing was" : "listings were"} submitted. ${savedCount === 1 ? "It is" : "They are"} now in review and will go live after approval.`);
@@ -2561,6 +3311,7 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
 
   const renderReel = (reel: ImportedInstagramReel) => {
     const details = reelDetails[reel.id];
+    const linkedListing = reel.listingId ? listings.find((listing) => listing.id === reel.listingId) : undefined;
     const fieldErrors = reelFieldErrors[reel.id] || [];
     const publishedAt = reel.timestamp ? new Date(reel.timestamp) : null;
     const publishedLabel = reel.isDraft
@@ -2579,6 +3330,28 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
       <div className="studio-reel-meta"><span>Instagram Media ID <code>{reel.id}</code></span><span>{publishedLabel}</span></div>
       {reel.permalink && !reel.media_url && <a className="instagram-reel-open" href={reel.permalink} target="_blank" rel="noreferrer">Watch original on Instagram</a>}
       <small className={`instagram-reel-source ${reel.isDraft ? "draft" : reel.listingId ? "listed" : "new"}`}>{publishedLabel}</small>
+      {linkedListing && <div className="studio-listing-actions studio-reel-listing-actions">
+        {linkedListing.status === "published" && <button
+          type="button"
+          className="studio-listing-availability"
+          disabled={availabilityChangingId === linkedListing.id || deletingListingId === linkedListing.id}
+          onClick={() => void toggleListingAvailability(linkedListing)}
+        >
+          {availabilityChangingId === linkedListing.id ? <Loader2 className="spin" size={14}/> : null}
+          {isListingAvailable(linkedListing) ? "Mark sold out" : "Mark available"}
+        </button>}
+        <button
+          type="button"
+          className="studio-listing-delete"
+          disabled={deletingListingId === linkedListing.id || availabilityChangingId === linkedListing.id}
+          onClick={() => void deleteListing(linkedListing)}
+          aria-label={`Delete listing: ${linkedListing.title}`}
+        >
+          {deletingListingId === linkedListing.id ? <Loader2 className="spin" size={14}/> : <Trash2 size={14}/>}
+          {deletingListingId === linkedListing.id ? "Deleting…" : "Delete listing"}
+        </button>
+      </div>}
+      {linkedListing?.status === "published" && !isListingAvailable(linkedListing) && <span className="studio-status sold-out">Sold out</span>}
       {fieldErrors.length > 0 && <ul className="instagram-reel-errors" role="alert">{fieldErrors.map((fieldError) => <li key={fieldError}>{fieldError}</li>)}</ul>}
       {details && <>
         <button type="button" className="instagram-details-toggle" aria-expanded={expandedReelIds.includes(reel.id)} onClick={() => toggleDetails(reel.id)}>
@@ -2620,21 +3393,51 @@ const visibleSelectableReels = activeStage === "Initial" ? visibleReels : active
       <section className="studio-content">
         <header className="studio-page-header">
           <div><span className="studio-eyebrow">REEL ESTATE, IN MOTION</span><h1>{activeStage === "Import History" ? "Import History" : `${stageHeading} Reels`}</h1><p>{stageDescription}</p></div>
-          <div className="studio-header-actions"><button className="studio-button-secondary" onClick={onDirect}><Upload size={16}/> Upload video</button><button className="studio-button-primary" onClick={() => void connect()} disabled={busy}>{busy ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
+          <div className="studio-header-actions">{profile?.public_handle && ["broker", "builder"].includes(profile.account_type || "") && <button className="studio-button-secondary" onClick={() => void sharePublisherCatalogue()}><Share2 size={16}/>{shareCopied ? "Link copied" : "Share listings"}</button>}<button className="studio-button-secondary" onClick={onDirect}><Video size={16}/> Paste Reel URL</button><button className="studio-button-primary" onClick={() => void connect()} disabled={loadingSaved || fetching}>{fetching ? <Loader2 className="spin" size={16}/> : <RefreshCw size={16}/>} {fetching ? "Fetching Reels…" : isConnected ? "Fetch New Reels" : "Connect Instagram"}</button></div>
         </header>
         <div className={`studio-connection ${isConnected ? "connected" : "disconnected"}`}><span className="studio-connection-dot"/><div><b>{isConnected ? `Connected${profile?.instagram_id ? ` · @${profile.instagram_id}` : " to Instagram"}` : "Instagram not connected"}</b><small>{isConnected ? "Instagram is only contacted when you choose Fetch New Reels." : "Your saved database records remain available. Connect Instagram only when you want to import."}</small></div>{lastFetchAt && <time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(lastFetchAt)}</time>}</div>
         {error && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{error}</div>}
+        {listingActionError && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{listingActionError}</div>}
+        {availabilityError && <div className="studio-alert error" role="alert"><CircleAlert size={16}/>{availabilityError}</div>}
         {notice && <div className="studio-alert success" role="status"><Check size={16}/>{notice}</div>}
         {saveProgress && <div className="studio-progress" role="status"><Loader2 className="spin" size={16}/>{saveProgress}</div>}
         {activeStage === "Import History" ? <section className="studio-history-panel"><div className="studio-history-heading"><div><h2>Saved Instagram imports</h2><p>These records are loaded from your ReelEstate database. Opening this page does not call Instagram.</p></div><span>{historyReels.length.toLocaleString("en-IN")} records</span></div>{historyReels.length ? <div className="studio-history-table"><div className="studio-history-row header"><span>Original Caption</span><span>Instagram Media ID</span><span>Stage</span><span>Published</span></div>{historyReels.map((reel) => <div className="studio-history-row" key={reel.id}><span>{reel.caption || "Instagram reel"}</span><code>{reel.id}</code><span className={`studio-status ${reel.isDraft ? "draft" : reel.listingStatus === "pending_review" ? "review" : "live"}`}>{reel.isDraft ? "Draft" : reel.listingStatus === "pending_review" ? "Review" : "Live"}</span><time>{reel.timestamp ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(reel.timestamp)) : "—"}</time></div>)}</div> : <div className="studio-empty"><FileText size={24}/><b>No Instagram imports saved yet</b><p>Fetch new reels when you’re ready. Saved records will appear in this history.</p></div>}</section> : <>
           <div className="studio-list-toolbar"><label className="studio-search"><Search size={16}/><input type="search" value={reelSearch} onChange={(event) => setReelSearch(event.target.value)} placeholder="Search captions, titles, or media IDs"/></label><label className="studio-sort">Sort<select value={reelSort} onChange={(event) => setReelSort(event.target.value as "newest" | "oldest")}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>{isConnected && <span className="studio-username">{profile?.instagram_id ? `@${profile.instagram_id}` : "Instagram connected"}</span>}</div>
           {showSelection && <div className="studio-selection-row"><label><input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)}/>{activeStage === "Initial" ? "Select visible initial reels" : "Select visible drafts"} <small>({visibleSelectableReels.length})</small></label><span>{selectedReels.length.toLocaleString("en-IN")} selected</span>{(isConnected || reels.length > 0) && <label className="studio-posted-by">Posting as<select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}><option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option></select></label>}</div>}
-          {busy ? <div className="studio-empty"><Loader2 className="spin" size={22}/><b>Loading saved records…</b><p>Loading from your ReelEstate database. No Instagram API call was made.</p></div> : <>
+          {loadingSaved ? <div className="studio-empty"><Loader2 className="spin" size={22}/><b>Loading saved records…</b><p>Loading from your ReelEstate database. No Instagram API call was made.</p></div> : <>
             {stageReels.length > 0 && <div className="studio-reel-grid">{stageReels.map(renderReel)}</div>}
-            {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>{listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}<div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div><span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : "live"}`}>{listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : "Live"}</span><button onClick={() => onEditListing(listing)}>Open listing</button></article>)}
+            {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>
+              {listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}
+              <div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div>
+              <span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : listing.status === "published" && !isListingAvailable(listing) ? "sold-out" : "live"}`}>
+                {listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : listing.status === "published" && !isListingAvailable(listing) ? "Sold out" : "Live"}
+              </span>
+              <div className="studio-listing-actions">
+                <button type="button" onClick={() => onEditListing(listing)}>Open listing</button>
+                {listing.status === "published" && <button
+                  type="button"
+                  className="studio-listing-availability"
+                  disabled={availabilityChangingId === listing.id || deletingListingId === listing.id}
+                  onClick={() => void toggleListingAvailability(listing)}
+                >
+                  {availabilityChangingId === listing.id ? <Loader2 className="spin" size={14}/> : null}
+                  {isListingAvailable(listing) ? "Mark sold out" : "Mark available"}
+                </button>}
+                <button
+                  type="button"
+                  className="studio-listing-delete"
+                  disabled={deletingListingId === listing.id || availabilityChangingId === listing.id}
+                  onClick={() => void deleteListing(listing)}
+                  aria-label={`Delete listing: ${listing.title}`}
+                >
+                  {deletingListingId === listing.id ? <Loader2 className="spin" size={14}/> : <Trash2 size={14}/>}
+                  {deletingListingId === listing.id ? "Deleting…" : "Delete listing"}
+                </button>
+              </div>
+            </article>)}
             {stageReels.length === 0 && stageListings.length === 0 && <div className="studio-empty"><FileText size={24}/><b>{activeStage === "Initial" ? "No initial reels" : `No ${activeStage.toLowerCase()} reels yet`}</b><p>{activeStage === "Initial" ? isConnected ? "Choose Fetch New Reels when you want to sync your Instagram media." : "Connect Instagram to fetch reels. Your saved drafts and listings stay here." : activeStage === "Draft" ? "Saved reel and property drafts will appear here automatically." : activeStage === "Review" ? "Listings submitted for approval will appear here." : "Approved and published listings will appear here."}</p></div>}
           </>}
-          {showSelection && <footer className="studio-action-bar"><div><b>{selectedReels.length ? `${selectedReels.length.toLocaleString("en-IN")} reels selected` : "Select reels to continue"}</b><small>Drafts save to ReelEstate. Required property details are checked when you submit.</small></div><button className="studio-button-secondary" disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("draft")}>{saving ? <Loader2 className="spin" size={16}/> : <Check size={16}/>} Save as Draft</button><button className="studio-button-primary" disabled={!selectedReels.length || busy || saving} onClick={() => void continueWithSelected("pending_review")}>{saving ? <Loader2 className="spin" size={16}/> : <Send size={16}/>} Submit for Review</button></footer>}
+          {showSelection && <footer className="studio-action-bar"><div><b>{selectedReels.length ? `${selectedReels.length.toLocaleString("en-IN")} reels selected` : "Select reels to continue"}</b><small>Drafts save to ReelEstate. Required property details are checked when you submit.</small></div><button className="studio-button-secondary" disabled={!selectedReels.length || loadingSaved || fetching || saving} onClick={() => void continueWithSelected("draft")}>{saving ? <Loader2 className="spin" size={16}/> : <Check size={16}/>} Save as Draft</button><button className="studio-button-primary" disabled={!selectedReels.length || loadingSaved || fetching || saving} onClick={() => void continueWithSelected("pending_review")}>{saving ? <Loader2 className="spin" size={16}/> : <Send size={16}/>} Submit for Review</button></footer>}
         </>}
       </section>
     </main>
@@ -3134,16 +3937,111 @@ function Dashboard({
           <span className="eyebrow">{playbackListing.status.replaceAll("_", " ")}</span>
           <h2 id="reel-playback-title">{playbackListing.title}</h2>
           <div className={marketStyles.reelPlayback}>
-            {playbackListing.instagram_source_url ? <iframe
-              src={`${playbackListing.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-              title={`${playbackListing.title} Instagram reel`}
-              allow="autoplay; encrypted-media; picture-in-picture; web-share"
-              allowFullScreen
-            /> : playbackListing.video_url ? <video src={playbackListing.video_url} controls autoPlay playsInline poster={playbackListing.poster_url} /> : <p>Reel unavailable.</p>}
+            {playbackListing.video_url ? <video src={playbackListing.video_url} controls autoPlay playsInline poster={playbackListing.poster_url} /> : playbackListing.instagram_source_url ? <iframe src={`${playbackListing.instagram_source_url.replace(/\/+$/, "")}/embed/`} title={`${playbackListing.title} Instagram reel`} allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen /> : <p>Reel unavailable.</p>}
           </div>
+          {playbackListing.instagram_source_url && <a className="instagram-original-link" href={playbackListing.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
         </div>
       </div>}
       <EnquiryInbox items={enquiries} onChanged={onRefresh} />
+    </section>
+  );
+}
+
+function MyPostsEmpty({
+  onPost,
+  onBrowse,
+}: {
+  onPost: () => void;
+  onBrowse: () => void;
+}) {
+  return (
+    <section className="workspace my-posts-empty">
+      <h1>My posts</h1>
+      <div className="my-posts-empty-card">
+        <h2>You haven&apos;t posted anything yet.</h2>
+        <p>When you post a property video, it appears here with its status, so you can edit it or see who has reached out.</p>
+        <button type="button" className="my-posts-primary" onClick={onPost}>Post your first property</button>
+      </div>
+      <div className="my-posts-shortlist">
+        <h2>Places you&apos;ve shortlisted</h2>
+        <p>Saved properties will show up here, so you can compare them before you visit.</p>
+        <button type="button" className="my-posts-secondary" onClick={onBrowse}>Browse videos</button>
+      </div>
+    </section>
+  );
+}
+
+function WelcomeHub({
+  profile,
+  listings,
+  onPost,
+  onBrowse,
+  onMyPosts,
+}: {
+  profile: Profile;
+  listings: Listing[];
+  onPost: () => void;
+  onBrowse: () => void;
+  onMyPosts: () => void;
+}) {
+  const city = profile.operating_city || "Raipur";
+  const savedListings = listings.slice(0, 3);
+  return (
+    <section className="workspace welcome-hub">
+      <div className="welcome-hero">
+        <h1>Welcome back, {profile.first_name || "there"}</h1>
+        <p>Pick up where you left off, or post a new walkthrough.</p>
+        <div className="welcome-actions">
+          <button type="button" className="welcome-btn-primary" onClick={onPost}>Post for free</button>
+          <button type="button" className="welcome-btn-secondary" onClick={onBrowse}>Browse videos</button>
+        </div>
+      </div>
+      <div className="welcome-quick-cards">
+        <button type="button" onClick={onMyPosts}>
+          <b>My posts</b>
+          <span>Walkthroughs you&apos;ve shared, with their status.</span>
+        </button>
+        <button type="button" onClick={onBrowse}>
+          <b>Shortlist</b>
+          <span>Places you&apos;ve saved to compare before a visit.</span>
+        </button>
+        <button type="button" onClick={onMyPosts}>
+          <b>Enquiries</b>
+          <span>Messages from people who reached out about your posts.</span>
+        </button>
+      </div>
+      {savedListings.length > 0 && (
+        <section className="welcome-section">
+          <div className="welcome-section-head">
+            <h2>Continue where you left off</h2>
+          </div>
+          <div className="home-featured-grid">
+            {savedListings.map((listing) => (
+              <ListingPreviewCard key={listing.id} listing={listing} onDummyAction={onBrowse} />
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="welcome-section">
+        <div className="welcome-section-head">
+          <h2>New walkthroughs in {city}</h2>
+          <button type="button" onClick={onBrowse}>See all</button>
+        </div>
+        {savedListings.length > 0 ? (
+          <div className="home-featured-grid">
+            {savedListings.map((listing) => (
+              <ListingPreviewCard key={`city-${listing.id}`} listing={listing} onDummyAction={onBrowse} />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-panel">
+            <Video />
+            <h2>Explore {city} walkthroughs</h2>
+            <p>Browse reviewed video walkthroughs across {city} and save your favourites.</p>
+            <button type="button" className="primary" onClick={onBrowse}>Browse videos</button>
+          </div>
+        )}
+      </section>
     </section>
   );
 }
@@ -3163,6 +4061,11 @@ function Admin({
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [queueSearch, setQueueSearch] = useState("");
   const [confirmReject, setConfirmReject] = useState(false);
+  useEffect(() => {
+    setSelected((current) =>
+      items.find((item) => item.id === current?.id) || items[0] || null,
+    );
+  }, [items]);
   const filteredQueue = items.filter((item) =>
     `${item.title} ${item.locality} ${item.city} ${item.property_type}`
       .toLowerCase()
@@ -3190,30 +4093,131 @@ function Admin({
     }
   }
   return (
-    <section className="workspace admin">
-      <header className="section-head compact">
+    <section className="workspace admin admin-redesign">
+      <header className="section-head compact admin-head-row">
         <div>
-          <span className="eyebrow">Moderation desk</span>
           <h1>Review queue</h1>
-          <p>Make every live listing useful, safe and trustworthy.</p>
+          <p>Content review only. Ownership and legal status are not verified.</p>
         </div>
-        <div className="queue-count">
-          <Clock3 />
-          {items.length} awaiting review
+        <div className="admin-refresh-group">
+          <button type="button" className="admin-refresh-pill" onClick={onDecision}>
+            Refresh queue
+          </button>
+          <small>Auto-refreshes while this view is open</small>
         </div>
       </header>
+      <div className="admin-three-col">
+        <div className="queue admin-queue-col">
+          <div className="admin-queue-count-title">{items.length} waiting</div>
+          <div className="queue-tools">
+            <label>
+              <Search />
+              <input aria-label="Search review queue" placeholder="Search listings" value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} />
+            </label>
+          </div>
+          {filteredQueue.map((x) => (
+            <button
+              key={x.id}
+              className={selected?.id === x.id ? "selected" : ""}
+              onClick={() => setSelected(x)}
+            >
+              <span>
+                <b>{x.title}</b>
+                <small>
+                  {x.city} · {x.property_type}
+                </small>
+                <em>{money(x.price_minor, x.currency)}</em>
+              </span>
+            </button>
+          ))}
+          {filteredQueue.length === 0 && <p className="queue-empty">No listings match this search.</p>}
+        </div>
+        <div className="review-pane admin-center-col">
+          {!selected ? (
+            <div className="empty-panel">
+              <ShieldCheck />
+              <h2>Queue clear</h2>
+              <p>Select a pending listing to review its video and details.</p>
+            </div>
+          ) : (
+            <>
+              <div className="review-video">
+                {selected.video_url ? (
+                  <video src={selected.video_url} controls playsInline />
+                ) : selected.instagram_source_url ? (
+                  <iframe
+                    src={`${selected.instagram_source_url.replace(/\/+$/, "")}/embed/`}
+                    title={`${selected.title} Instagram reel`}
+                    allow="autoplay; encrypted-media; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                ) : <p>Video unavailable</p>}
+              </div>
+              {selected.instagram_source_url && <a className="instagram-original-link" href={selected.instagram_source_url} target="_blank" rel="noopener noreferrer">Open original on Instagram</a>}
+              <div className="review-content">
+                <h2>{selected.title}</h2>
+                <p className="location">
+                  {selected.city} · {selected.property_type} · {money(selected.price_minor, selected.currency)}
+                </p>
+                <p>{selected.description}</p>
+                <div className="admin-checklist-card">
+                  <h3>Reviewer checklist</h3>
+                  <div className="review-issue-picker">
+                    <b>Reject reason</b>
+                    <div>{rejectionReasons.map((reason) => <button type="button" key={reason} className={selectedReasons.includes(reason) ? "selected" : ""} aria-pressed={selectedReasons.includes(reason)} onClick={() => setSelectedReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])}>{reason}</button>)}</div>
+                  </div>
+                  <label>
+                    Notes for publisher
+                    <textarea
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Add clear instructions so the publisher can correct and resubmit the listing."
+                    />
+                  </label>
+                </div>
+                <div className="decision-row">
+                  <button
+                    className="reject"
+                    disabled={busy || rejectionNote.trim().length < 10}
+                    onClick={() => setConfirmReject(true)}
+                  >
+                    Reject
+                  </button>
+                  <button
+                    className="approve"
+                    disabled={busy}
+                    onClick={() => decide("approve")}
+                  >
+                    {busy ? <Loader2 className="spin" /> : null} Approve
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+        <aside className="admin-engagement-col">
+          <div className="admin-engagement-card">
+            <h3>Engagement</h3>
+            <small>Listing metrics</small>
+            <div className="admin-engagement-metric"><span>Views</span><b>{selected?.view_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Completions</span><b>{selected?.completion_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Shares</span><b>{selected?.share_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>Calls</span><b>{selected?.call_count || 0}</b></div>
+            <div className="admin-engagement-metric"><span>WhatsApp</span><b>{selected?.whatsapp_count || 0}</b></div>
+          </div>
+        </aside>
+      </div>
       <section className="engagement-overview">
         <div className="results-head">
           <div>
-            <span className="eyebrow">Property performance</span>
-            <h2>Engagement totals</h2>
+            <h2>Performance by listing</h2>
           </div>
         </div>
         <div className="engagement-table">
           <div className="engagement-row heading">
-            <span>Property</span>
+            <span>Listing</span>
             <span>Views</span>
-            <span>Completed</span>
+            <span>Completions</span>
             <span>Shares</span>
             <span>Calls</span>
             <span>WhatsApp</span>
@@ -3233,103 +4237,6 @@ function Admin({
           ))}
         </div>
       </section>
-      <div className="admin-grid">
-        <div className="queue">
-          <div className="queue-tools">
-            <label>
-              <Search />
-              <input aria-label="Search review queue" placeholder="Search listings" value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} />
-            </label>
-          </div>
-          {filteredQueue.map((x) => (
-            <button
-              key={x.id}
-              className={selected?.id === x.id ? "selected" : ""}
-              onClick={() => setSelected(x)}
-            >
-              <span className="queue-thumb">
-                <Video />
-              </span>
-              <span>
-                <b>{x.title}</b>
-                <small>
-                  {x.locality}, {x.city}
-                </small>
-                <em>{money(x.price_minor, x.currency)}</em>
-              </span>
-              <ChevronUp />
-            </button>
-          ))}
-          {filteredQueue.length === 0 && <p className="queue-empty">No listings match this search.</p>}
-        </div>
-        <div className="review-pane">
-          {!selected ? (
-            <div className="empty-panel">
-              <ShieldCheck />
-              <h2>Queue clear</h2>
-              <p>Select a pending listing to review its video and details.</p>
-            </div>
-          ) : (
-            <>
-              <div className="review-video">
-                {selected.instagram_source_url ? (
-                  <iframe
-                    src={`${selected.instagram_source_url.replace(/\/+$/, "")}/embed/`}
-                    title={`${selected.title} Instagram reel`}
-                    allow="autoplay; encrypted-media; picture-in-picture; web-share"
-                    allowFullScreen
-                  />
-                ) : selected.video_url ? (
-                  <video src={selected.video_url} controls playsInline />
-                ) : <p>Video unavailable</p>}
-              </div>
-              <div className="review-content">
-                <span className="property-pill">
-                  {selected.property_type} · {selected.purpose}
-                </span>
-                <h2>{selected.title}</h2>
-                <p className="location">
-                  <MapPin />
-                  {selected.locality}, {selected.city}
-                </p>
-                <div className="price">
-                  {money(selected.price_minor, selected.currency)}
-                </div>
-                <p>{selected.description}</p>
-                <div className="review-issue-picker">
-                  <b>Common review issues</b>
-                  <div>{rejectionReasons.map((reason) => <button type="button" key={reason} className={selectedReasons.includes(reason) ? "selected" : ""} aria-pressed={selectedReasons.includes(reason)} onClick={() => setSelectedReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])}>{selectedReasons.includes(reason) ? "✓ " : "+ "}{reason}</button>)}</div>
-                </div>
-                <label>
-                  Notes for publisher
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Add clear instructions so the publisher can correct and resubmit the listing."
-                  />
-                </label>
-                <div className="decision-row">
-                  <button
-                    className="reject"
-                    disabled={busy || rejectionNote.trim().length < 10}
-                    onClick={() => setConfirmReject(true)}
-                  >
-                    <X /> Reject &amp; request changes
-                  </button>
-                  <button
-                    className="approve"
-                    disabled={busy}
-                    onClick={() => decide("approve")}
-                  >
-                    {busy ? <Loader2 className="spin" /> : <Check />} Approve &
-                    publish
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
       {confirmReject && selected && <div className="modal-backdrop" role="presentation"><section className="auth-modal admin-reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="icon-btn close" onClick={() => setConfirmReject(false)} aria-label="Close"><X /></button><div className="brand-mark"><MessageSquare /></div><span className="eyebrow">Request edits</span><h2 id="reject-title">Send clear revision notes</h2><p><b>{selected.title}</b> will move to rejected until the publisher updates and resubmits it.</p><div className="admin-reject-summary">{selectedReasons.length ? selectedReasons.map((reason) => <span key={reason}>{reason}</span>) : <span>General listing improvements</span>}</div><label>Message to publisher<textarea value={note} onChange={(event) => setNote(event.target.value)} minLength={10} maxLength={1200} placeholder="Explain what needs to change and how to fix it." required /></label>{rejectionNote.trim().length < 10 && <small className="admin-reject-hint">Add at least 10 characters of useful feedback.</small>}<div className="profile-actions"><button type="button" className="back-link" disabled={busy} onClick={() => setConfirmReject(false)}>Go back</button><button type="button" className="primary" disabled={busy || rejectionNote.trim().length < 10} onClick={() => void decide("reject")}>{busy ? <Loader2 className="spin" /> : <Send />} Send revision request</button></div></section></div>}
     </section>
   );
@@ -3438,23 +4345,6 @@ export default function Portal() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (!session?.user) return;
-
-    return startAuthInactivityTimer(async () => {
-      setView("feed");
-      setMenu(false);
-      setShowProfile(false);
-      setProfile(null);
-      setMine([]);
-      setEnquiries([]);
-      setQueue([]);
-      setAnalyticsItems([]);
-      setSession(null);
-      setLogin(true);
-      await supabase.auth.signOut();
-    });
-  }, [session?.user?.id]);
-  useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
@@ -3483,14 +4373,51 @@ export default function Portal() {
     return () => document.removeEventListener("visibilitychange", stop);
   }, []);
   function guarded(next: View) {
+    if (next === "post") {
+      setPublisherSource("direct");
+      setView("post");
+      setMenu(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     if (!session || !profile) {
       setLogin(true);
       return;
     }
-    if (next === "post") setPublisherSource("source");
     setView(next);
     setMenu(false);
   }
+  useEffect(() => {
+    if (!authReady) return;
+    const url = new URL(window.location.href);
+    const requestedView = url.searchParams.get("view");
+    if (!requestedView) return;
+
+    if (!["post", "dashboard", "feedback", "login", "feed"].includes(requestedView)) return;
+    void Promise.resolve().then(() => {
+      if (requestedView === "post" || requestedView === "dashboard") {
+        if (!session || !profile) {
+          setLogin(true);
+          return;
+        }
+        if (requestedView === "post") setPublisherSource("source");
+        setView(requestedView);
+      } else if (requestedView === "feedback") {
+        setShowFeedback(true);
+      } else if (requestedView === "login") {
+        setLogin(true);
+      } else {
+        setView("feed");
+      }
+
+      url.searchParams.delete("view");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    });
+  }, [authReady, profile, session]);
   async function logout() {
     setView("feed");
     setMenu(false);
@@ -3534,13 +4461,20 @@ export default function Portal() {
   const isStaff = Boolean(
     session && profile && ["moderator", "admin"].includes(profile.role),
   );
+  useEffect(() => {
+    if (view !== "admin" || !isStaff) return;
+    void load();
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [view, isStaff, load]);
   const nav = [
     { id: "feed" as View, label: "Discover", icon: Home },
     { id: "post" as View, label: "Post for free", icon: Plus },
+    { id: "dashboard" as View, label: "My posts", icon: UserRound },
   ];
   if (isStaff) nav.push({ id: "admin", label: "Review", icon: ShieldCheck });
   return (
-    <main className="app-shell">
+    <main className={`app-shell${view === "feed" ? " market-app" : ""}`}>
       <header className="topbar">
         <button className="logo" onClick={() => { setActiveFeedTab("home"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
           <span>
@@ -3554,18 +4488,41 @@ export default function Portal() {
           {nav.map((n) => (
             <button
               key={n.id}
-              className={view === n.id ? "active" : ""}
-              onClick={() =>
-                n.id === "feed" ? setView("feed") : guarded(n.id)
+              className={
+                n.id === "feed"
+                  ? view === "feed" && activeFeedTab === "explore"
+                    ? "active"
+                    : ""
+                  : view === n.id
+                    ? "active"
+                    : ""
               }
+              onClick={() => {
+                if (n.id === "feed") {
+                  setActiveFeedTab("explore");
+                  setView("feed");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                } else if (n.id === "dashboard" && (!session || !profile)) {
+                  setView("dashboard");
+                  setMenu(false);
+                } else {
+                  guarded(n.id);
+                }
+              }}
             >
               <n.icon />
               {n.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="feedback-button"
+            onClick={() => setShowFeedback(true)}
+          >
+            <MessageSquare /> Feedback
+          </button>
         </nav>
         <div className="account">
-          <button className="feedback-button" onClick={() => setShowFeedback(true)}><MessageSquare /> Feedback</button>
           {session ? (
             <>
               <button className="user-chip" onClick={() => setMenu(!menu)}>
@@ -3575,6 +4532,9 @@ export default function Portal() {
               </button>
               {menu && (
                 <div className="account-menu">
+                  <button onClick={() => { setMenu(false); setView("welcome"); }}>
+                    <Home /> Welcome hub
+                  </button>
                   <button onClick={openProfile}>
                     <UserRound /> My profile
                   </button>
@@ -3598,7 +4558,7 @@ export default function Portal() {
           ) : (
             authReady && (
               <button className="sign-in" onClick={() => setLogin(true)}>
-                Sign in
+                Log in
               </button>
             )
           )}
@@ -3609,6 +4569,25 @@ export default function Portal() {
           >
             <Menu />
           </button>
+          {!session && menu && (
+            <div className="account-menu mobile-only-menu">
+              <button onClick={() => { setMenu(false); setActiveFeedTab("explore"); setView("feed"); }}>
+                <Search /> Discover
+              </button>
+              <button onClick={() => { setMenu(false); guarded("post"); }}>
+                <Plus /> Post for free
+              </button>
+              <button onClick={() => { setMenu(false); guarded("dashboard"); }}>
+                <UserRound /> My posts
+              </button>
+              <button onClick={() => { setMenu(false); setShowFeedback(true); }}>
+                <MessageSquare /> Feedback
+              </button>
+              <button onClick={() => { setMenu(false); setLogin(true); }}>
+                <UserRound /> Log in
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {!isSupabaseConfigured && (
@@ -3617,13 +4596,22 @@ export default function Portal() {
         </div>
       )}
       {view === "feed" ? (
-        <Marketplace onRequireLogin={() => setLogin(true)} />
-      ) : view === "post" && session ? (
-        editing || instagramImportQueue.length > 0 ? (
+        <Marketplace
+          activeFeedTab={activeFeedTab}
+          onRequireLogin={() => setLogin(true)}
+          onDiscover={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
+      ) : view === "post" ? (
+        (editing || instagramImportQueue.length > 0) && session ? (
           <PostForm
           key={editing?.id || instagramImportQueue[0]?.id || "new"}
           user={session.user}
           accountType={profile?.account_type}
+          onRequireLogin={() => setLogin(true)}
+          onOpenInstagramImport={() => setPublisherSource("source")}
           initial={editing || undefined}
           instagramReel={instagramImportQueue[0]}
           instagramQueuePosition={instagramQueueTotal - instagramImportQueue.length + 1}
@@ -3655,20 +4643,7 @@ export default function Portal() {
             }
           }}
           />
-        ) : publisherSource === "direct" ? (
-          <PostForm
-            key="direct-new"
-            user={session.user}
-            accountType={profile?.account_type}
-            instagramQueuePosition={1}
-            instagramQueueTotal={1}
-            onDone={() => {
-              void load();
-              setPublisherSource("source");
-              setView("dashboard");
-            }}
-          />
-        ) : (
+        ) : publisherSource === "source" && session ? (
           <InstagramReelPicker
             onClose={() => setView("feed")}
             onDirect={() => setPublisherSource("direct")}
@@ -3681,7 +4656,27 @@ export default function Portal() {
             listings={mine}
             onEditListing={(listing) => void editRejected(listing)}
           />
+        ) : (
+          <PostForm
+            key="direct-new"
+            user={session?.user}
+            accountType={profile?.account_type}
+            onRequireLogin={() => setLogin(true)}
+            onOpenInstagramImport={() => setPublisherSource("source")}
+            instagramQueuePosition={1}
+            instagramQueueTotal={1}
+            onDone={() => {
+              void load();
+              setPublisherSource("direct");
+              setView("dashboard");
+            }}
+          />
         )
+      ) : view === "dashboard" && !session ? (
+        <MyPostsEmpty
+          onPost={() => guarded("post")}
+          onBrowse={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        />
       ) : view === "dashboard" && session ? (
         <InstagramReelPicker
           onClose={() => setView("feed")}
@@ -3695,6 +4690,14 @@ export default function Portal() {
           listings={mine}
           onEditListing={(listing) => void editRejected(listing)}
         />
+      ) : view === "welcome" && session && profile ? (
+        <WelcomeHub
+          profile={profile}
+          listings={mine}
+          onPost={() => guarded("post")}
+          onBrowse={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onMyPosts={() => setView("dashboard")}
+        />
       ) : view === "admin" && isStaff ? (
         <Admin
           items={queue}
@@ -3702,7 +4705,22 @@ export default function Portal() {
           onDecision={load}
         />
       ) : (
-        <Marketplace onRequireLogin={() => setLogin(true)} />
+        <Marketplace
+          activeFeedTab={activeFeedTab}
+          onRequireLogin={() => setLogin(true)}
+          onDiscover={() => { setActiveFeedTab("explore"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
+      )}
+      {view !== "feed" && (
+        <PortalFooter
+          onDiscover={() => { setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onPost={() => guarded("post")}
+          onMyPosts={() => guarded("dashboard")}
+          onFeedback={() => setShowFeedback(true)}
+        />
       )}
       <nav className="bottom-nav">
         <button className={view === "feed" && activeFeedTab === "home" ? "active" : ""} onClick={() => { setActiveFeedTab("home"); setView("feed"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Home /><span>Home</span></button>

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import PublicPageFooter from "../components/PublicPageFooter";
+import PublicPageHeader from "../components/PublicPageHeader";
 
 export const metadata = {
   title: "Terms & Conditions | ReelEstate",
@@ -8,13 +9,11 @@ export const metadata = {
 
 export default function TermsConditionsPage() {
   return (
-    <main className="legal-shell">
-      <div className="legal-container">
-        <Link href="/" className="legal-back-link">
-          ← Back to home
-        </Link>
-
-        <article className="legal-card">
+    <>
+      <PublicPageHeader />
+      <main className="legal-shell">
+        <div className="legal-container">
+          <article className="legal-card">
           <p className="eyebrow">Terms & Conditions</p>
           <h1>Terms & Conditions</h1>
           <p className="legal-meta">Effective date: 27 September 2026</p>
@@ -147,12 +146,14 @@ export default function TermsConditionsPage() {
             </p>
           </section>
 
-          <p className="legal-footer">
-            These terms are designed to support a safe, transparent, and compliant
-            property discovery experience for all users.
-          </p>
-        </article>
-      </div>
-    </main>
+            <p className="legal-footer">
+              These terms are designed to support a safe, transparent, and compliant
+              property discovery experience for all users.
+            </p>
+          </article>
+        </div>
+      </main>
+      <PublicPageFooter />
+    </>
   );
 }

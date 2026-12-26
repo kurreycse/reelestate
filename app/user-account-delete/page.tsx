@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import DeleteAccountRequest from "./DeleteAccountRequest";
+import PublicPageFooter from "../components/PublicPageFooter";
+import PublicPageHeader from "../components/PublicPageHeader";
 
 export const metadata: Metadata = {
   title: "Delete your account | ReelEstate",
@@ -10,12 +12,11 @@ export const metadata: Metadata = {
 
 export default function UserAccountDeletePage() {
   return (
-    <main className="legal-shell">
-      <div className="legal-container">
-        <Link href="/" className="legal-back-link">
-          ← Back to ReelEstate
-        </Link>
-        <article className="legal-card">
+    <>
+      <PublicPageHeader />
+      <main className="legal-shell">
+        <div className="legal-container">
+          <article className="legal-card">
           <p className="eyebrow">Account and data</p>
           <h1>Delete your ReelEstate account</h1>
           <p className="legal-meta">
@@ -40,18 +41,20 @@ export default function UserAccountDeletePage() {
             </p>
           </section>
 
-          <section>
-            <h2>Request deletion</h2>
-            <p>
-              Sign in to the account you want removed, review the confirmation,
-              and select “Delete my account permanently.” You can also open{" "}
-              <strong>My profile → Delete account</strong> while signed in on
-              the ReelEstate website or app.
-            </p>
-            <DeleteAccountRequest />
-          </section>
-        </article>
-      </div>
-    </main>
+            <section>
+              <h2>Request deletion</h2>
+              <p>
+                Sign in to the account you want removed, review the confirmation,
+                and select “Delete my account permanently.” You can also open{" "}
+                <strong>My profile → Delete account</strong> while signed in on
+                the ReelEstate website or app.
+              </p>
+              <DeleteAccountRequest />
+            </section>
+          </article>
+        </div>
+      </main>
+      <PublicPageFooter />
+    </>
   );
 }

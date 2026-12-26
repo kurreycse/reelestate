@@ -5,15 +5,19 @@ import test from "node:test";
 const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("WhatsApp phone OTP uses Supabase Auth and sessions are tab-scoped", () => {
+test("WhatsApp phone OTP sessions persist and refresh without forced idle logout", () => {
   const portal = read("app/Portal.tsx");
   const client = read("lib/supabase.ts");
   assert.doesNotMatch(portal, /setError\(error\.message\)/);
   assert.match(client, /persistSession:\s*true/);
-  assert.match(client, /window\.sessionStorage/);
+  assert.match(client, /storage: typeof window !== "undefined" \? window\.localStorage/);
+  assert.match(client, /autoRefreshToken:\s*true/);
   assert.match(client, /flowType: "pkce"/);
   assert.match(client, /detectSessionInUrl: false/);
-  assert.doesNotMatch(client, /storage:\s*window\.localStorage/);
+  assert.doesNotMatch(client, /window\.sessionStorage/);
+  assert.match(client, /sessionStorage\.getItem\(item\)/);
+  assert.match(client, /localStorage\.setItem\(item, session\)/);
+  assert.doesNotMatch(portal, /startAuthInactivityTimer|AUTH_INACTIVITY_MS/);
   assert.match(portal, /auth\.signInWithOtp/);
   assert.match(portal, /channel: "sms"/);
   assert.match(portal, /auth\.verifyOtp/);
@@ -115,8 +119,89 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(portal, /set_my_listing_availability/);
   assert.match(portal, /Mark unavailable/);
   assert.match(portal, /Mark available/);
-  assert.match(portal, /listing\.instagram_source_url \? <iframe/);
+  assert.match(portal, /listing\.instagram_source_url \? <a/);
   assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
+});
+
+test("Instagram property cards allow interaction with the lazy-loaded Reel embed", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /listing\.instagram_source_url \? <div className="instagram-reel-clip instagram-reel-card-preview">/);
+  assert.match(portal, /src=\{`\$\{listing\.instagram_source_url\.replace\(\/\\\/\+\$\/, ""\)\}\/embed\/`\}/);
+  assert.match(portal, /loading="lazy"/);
+  const preview = portal.match(/className="instagram-reel-clip instagram-reel-card-preview">([\s\S]*?)<\/div> : <div className="listing-poster-fallback"/)?.[1];
+  assert.ok(preview);
+  assert.doesNotMatch(preview, /instagram-reel-card-link|tabIndex=\{-1\}|aria-hidden="true"/);
+  assert.doesNotMatch(styles, /instagram-reel-card-preview iframe\{pointer-events:none\}/);
+});
+
+test("owners can submit public Reel URLs without uploading video", () => {
+  const portal = read("app/Portal.tsx");
+  const finalizer = read("supabase/functions/finalize-property-listing/index.ts");
+  const resubmission = read("supabase/migrations/202612230001_reel_url_resubmissions.sql");
+  const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
+  assert.match(portal, /function normalizeInstagramReelUrl/);
+  assert.ok(portal.includes('.match(/^\\/(reel|reels|p)\\/([A-Za-z0-9_-]+)$/)'));
+  assert.match(portal, /Paste Reel link/);
+  assert.match(portal, /No video upload is needed/);
+  assert.match(portal, /normalizedInstagramUrl.*\/embed\//);
+  assert.match(portal, /instagram_source_url: mediaSource === "instagram" \? canonicalInstagramUrl/);
+  assert.match(finalizer, /canonicalInstagramSourceUrl/);
+  assert.doesNotMatch(finalizer, /inline_video_required/);
+  assert.match(finalizer, /instagramSourceUrl&&instagramMediaId/);
+  assert.match(finalizer, /instagramSourceUrl\|\|null/);
+  assert.match(finalizer, /videoPath\|\|null/);
+  assert.match(finalizer, /create_validated_listing/);
+  assert.match(resubmission, /alter column video_duration_seconds drop not null/);
+  assert.match(resubmission, /instagram_source_url=coalesce/);
+  assert.match(propertyEngagement, /\/embed\//);
+  assert.match(propertyEngagement, /Open original on Instagram/);
+  assert.match(portal, /playbackListing\.video_url \? <video/);
+  assert.match(portal, /selected\.video_url \? \(/);
+});
+
+test("property videos preview before playback instead of showing a black frame", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /createSignedUrl\(item\.video_path, 3600\)/);
+  assert.match(portal, /src=\{listing\.video_path \? listing\.video_url \|\| videoUrl : videoUrl\}/);
+  assert.match(portal, /preload="metadata"/);
+  assert.match(portal, /className="tile-video-placeholder"/);
+  assert.match(portal, /loadedVideoListingId === listing\.id/);
+  assert.match(styles, /\.tile-video-placeholder\{position:absolute;z-index:2;inset:0/);
+});
+
+test("Studio listing deletion is available with confirmation and media cleanup", () => {
+  const portal = read("app/Portal.tsx");
+  const picker = portal.slice(
+    portal.indexOf("function InstagramReelPicker"),
+    portal.indexOf("function Dashboard"),
+  );
+  const styles = read("app/globals.css");
+  assert.match(picker, /window\.confirm\(`Permanently delete/);
+  assert.match(picker, /supabase\.rpc\("delete_my_listing"/);
+  assert.match(picker, /className="studio-listing-delete"/);
+  assert.match(picker, /setDeletedListingIds/);
+  assert.match(picker, /storage\.from\("property-videos"\)\.remove/);
+  assert.match(picker, /storage\.from\("property-posters"\)\.remove/);
+  assert.match(picker, /linkedListing/);
+  assert.match(picker, /studio-reel-listing-actions/);
+  assert.match(picker, /set_my_listing_availability/);
+  assert.match(picker, /Mark sold out/);
+  assert.match(styles, /\.studio-listing-row>\.studio-listing-actions\{display:flex/);
+});
+
+test("portrait listing videos stay above blurred gutters and the detail badge stays compact", () => {
+  const portal = read("app/Portal.tsx");
+  const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /className="tile-video-backdrop"/);
+  assert.match(propertyEngagement, /className="property-video-backdrop"/);
+  assert.match(styles, /\.tile-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.property-video-backdrop\{position:absolute;z-index:0/);
+  assert.match(styles, /\.market-properties \.tile-media video\{position:relative;z-index:1;object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video video\{position:relative;z-index:1;.*object-fit:contain;background:transparent\}/);
+  assert.match(styles, /\.property-page-video>\.property-tour-label\{position:absolute;top:16px;right:auto;bottom:auto;left:16px;width:max-content;height:auto/);
 });
 
 test("logout clears privileged state and moderation rendering requires staff", () => {
@@ -129,6 +214,10 @@ test("logout clears privileged state and moderation rendering requires staff", (
   assert.doesNotMatch(
     portal,
     /onClick=\{\(\) => supabase\.auth\.signOut\(\)\}/,
+  );
+  assert.match(
+    portal,
+    /async function logout\(\)[\s\S]*await supabase\.auth\.signOut\(\)/,
   );
 });
 
@@ -150,6 +239,7 @@ test("Bilaspur and custom localities are available for listing and search", () =
 
 test("marketplace is WhatsApp-first and keeps live inventory distinct from demos", () => {
   const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
   const propertyPage = read("app/property/[id]/page.tsx");
   const enquiry = read("app/property/[id]/EnquiryForm.tsx");
   assert.match(portal, /Send property on WhatsApp/);
@@ -166,6 +256,18 @@ test("marketplace is WhatsApp-first and keeps live inventory distinct from demos
   assert.match(propertyPage, /const images=poster\?/);
   assert.match(propertyPage, /Plot area/);
   assert.match(propertyPage, /What “checked” means/);
+});
+
+test("public marketplace restores its hero and keeps mobile search filters expandable", () => {
+  const portal = read("app/Portal.tsx");
+  const styles = read("app/globals.css");
+  assert.match(portal, /className=\{`app-shell\$\{view === "feed" \? " market-app" : ""\}`\}/);
+  assert.match(portal, /className="market-search-more" aria-expanded=\{showMobileFilters\}/);
+  assert.match(portal, /className=\{`market-search-bar\$\{showMobileFilters \? " is-expanded" : ""\}`\}/);
+  assert.match(styles, /\.app-shell\.market-app\{--ink:#17392f/);
+  assert.match(styles, /\.market-app \.market-hero-row\{display:grid!important/);
+  assert.match(styles, /\.market-search-bar:not\(\.is-expanded\) \.market-search-query/);
+  assert.match(styles, /\.market-search-bar\.is-expanded \.market-search-more svg/);
 });
 
 test("Instagram handles provide public broker catalogues with private phone access", () => {
@@ -280,6 +382,13 @@ test("rejected listings can be securely edited and resubmitted", () => {
   assert.match(finalizer, /existing\.status!=="rejected"/);
   assert.match(migration, /status='pending_review'/);
   assert.match(migration, /rejection_category=null,rejection_note=null/);
+});
+
+test("admin review queue refreshes and reconciles resubmitted listings", () => {
+  const portal = read("app/Portal.tsx");
+  assert.match(portal, /items\.find\(\(item\) => item\.id === current\?\.id\) \|\| items\[0\] \|\| null/);
+  assert.match(portal, /aria-label="Refresh review queue"/);
+  assert.match(portal, /window\.setInterval\(\(\) => void load\(\), 15_000\)/);
 });
 
 test("listing submission and moderation use audited notification templates", () => {
