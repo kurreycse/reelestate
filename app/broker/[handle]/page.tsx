@@ -9,7 +9,7 @@ import PublicPageFooter from "../../components/PublicPageFooter";
 
 type Catalogue = { name: string; instagram_id: string | null; public_handle: string; listings: Listing[] };
 const client=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL||"https://placeholder.supabase.co",process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"placeholder",{auth:{persistSession:false,autoRefreshToken:false}});
-const validHandle=(value:string)=>/^[A-Za-z0-9._]{1,30}$/.test(value);
+const validHandle=(value:string)=>/^(?:[A-Za-z0-9._]{1,30}|user-[a-f0-9]{12})$/.test(value);
 async function getCatalogue(handle:string){if(!validHandle(handle))return null;const {data}=await client().rpc("get_public_broker_catalogue",{p_instagram_id:handle});return data as Catalogue|null;}
 
 export async function generateMetadata({params}:{params:Promise<{handle:string}>}):Promise<Metadata>{const {handle}=await params;const catalogue=await getCatalogue(handle);if(!catalogue)return{title:"Publisher catalogue not found — ReelEstate"};const title=`${catalogue.name}'s property catalogue — ReelEstate`;const description=`Watch ${catalogue.listings.length} available property video ${catalogue.listings.length===1?"listing":"listings"} from ${catalogue.instagram_id?`@${catalogue.instagram_id}`:"this publisher"}.`;return{title,description,alternates:{canonical:`/broker/${catalogue.public_handle}`},openGraph:{title,description,type:"website",url:`/broker/${catalogue.public_handle}`},twitter:{card:"summary",title,description}};}

@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
         media_product_type?: string;
         children?: { data?: Array<{ media_url?: string; thumbnail_url?: string }> };
       }>;
-      error?: { message?: string };
+      error?: { message?: string; code?: number };
     };
 
     if (!response.ok || !data.data) {
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
         {
           error: data.error?.message || "Unable to fetch Instagram reels.",
         },
-        { status: response.status || 400 },
+        { status: data.error?.code === 190 ? 401 : response.status || 400 },
       );
     }
 

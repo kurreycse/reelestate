@@ -1,3 +1,4 @@
+import PublicAccountLink from "./PublicAccountLink";
 import Link from "next/link";
 
 export default function PublicPageHeader() {
@@ -11,9 +12,7 @@ export default function PublicPageHeader() {
         <Link href="/?view=post">Post for free</Link>
         <Link href="/?view=dashboard">My posts</Link>
         <Link href="/?view=feedback">Feedback</Link>
-        <Link className="public-page-login" href="/?view=login">
-          Log in
-        </Link>
+        <PublicAccountLink />
       </nav>
     </header>
   );

@@ -53,40 +53,32 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   const linkOnlyMigration = read("supabase/migrations/202609280002_instagram_link_only_listings.sql");
   const upsertAvailabilityMigration = read("supabase/migrations/202609280003_instagram_upsert_and_listing_availability.sql");
   const propertyEngagement = read("app/property/[id]/PropertyEngagement.tsx");
-  const picker = portal.slice(portal.indexOf("function InstagramReelPicker"), portal.indexOf("function Dashboard"));
+  const picker = portal.slice(portal.indexOf("function ListingStudio"), portal.indexOf("function Dashboard"));
   assert.match(route, /graph\.instagram\.com\/v20\.0\/me\/media/);
   assert.match(route, /media_product_type/);
   assert.match(route, /item\.media_product_type === "REELS"/);
-  assert.match(portal, /className="instagram-inline"/);
+  assert.match(picker, /<InstagramReelImporter/);
   assert.doesNotMatch(portal, /DEMO_INSTAGRAM_REELS/);
   assert.doesNotMatch(portal, /getItem\("reelestate-instagram-reels"\)/);
-  assert.match(portal, /className="instagram-reel-grid"/);
-  assert.match(styles, /\.instagram-reel-grid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(portal, /type="checkbox"/);
-  assert.match(portal, /Sale price \(INR\)/);
-  assert.match(portal, /Monthly rent \(INR\)/);
-  assert.match(portal, /Complete the highlighted property details before saving/);
-  assert.match(portal, /Select at least one reel before saving/);
-  assert.match(portal, /aria-expanded=\{expandedReelIds\.includes\(reel\.id\)\}/);
-  assert.match(portal, /localStorage\.setItem\(instagramReelDraftStorageKey\(\), JSON\.stringify\(next\)\)/);
-  assert.match(portal, /Save to database and submit for review/);
-  assert.match(styles, /\.instagram-details-toggle/);
-  assert.match(portal, /playsInline/);
+  assert.match(picker, /className="studio-reel-grid"/);
+  assert.match(styles, /\.studio-reel-grid/);
+  assert.match(picker, /type="checkbox" checked=\{selectedReelIds/);
+  assert.match(picker, /Sale price \(INR\)/);
+  assert.match(picker, /Monthly rent \(INR\)/);
+  assert.match(picker, /Complete the highlighted property details before submitting/);
+  assert.match(picker, /Select at least one reel before saving/);
+  assert.match(picker, /localStorage\.setItem\(instagramReelDraftStorageKey\(\), JSON\.stringify\(next\)\)/);
+  assert.match(picker, /playsInline/);
   assert.match(picker, /supabase\.functions\.invoke\("save-instagram-listing"/);
-  assert.match(picker, /video_path: null/);
   assert.match(picker, /instagram_media_id: reel\.id/);
-  assert.match(picker, /id: reel\.listingId \|\| crypto\.randomUUID\(\)/);
+  assert.match(picker, /const listingId = reel\.listingId \|\| crypto\.randomUUID\(\)/);
   assert.match(picker, /supabase\.rpc\("get_my_listings"\)/);
-  assert.match(picker, /listing\.instagram_media_id === reel\.id/);
-  assert.match(picker, /listingId: existingListing\?\.id/);
-  assert.match(picker, /Already saved · property details loaded/);
-  assert.match(picker, /New reel · not saved yet/);
-  assert.match(picker, /\.\.\.savedDetails\[reel\.id\], \.\.\.stored/);
-  assert.match(picker, /Select all reels/);
-  assert.match(picker, /New additions/);
-  assert.match(picker, /Previously saved/);
-  assert.match(portal, /savedListings=\{items\}/);
-  assert.doesNotMatch(picker, /storage\.from\("property-videos"\)/);
+  assert.match(picker, /!savedMediaIds\.has\(reel\.id\) && !draftIds\.has\(reel\.id\)/);
+  assert.match(picker, /\.\.\.defaults, \.\.\.savedDetails\[reel\.id\]/);
+  assert.match(picker, /setVisibleReelsSelected/);
+  assert.match(picker, /from\("instagram_reel_drafts"\)\.upsert/);
+  assert.match(picker, /setSelectedReelIds\(\(current\) => current\.filter\(\(id\) => id !== reel\.id\)/);
+  assert.doesNotMatch(picker.slice(picker.indexOf("async function continueWithSelected")), /storage\.from\("property-videos"\)/);
   assert.doesNotMatch(picker, /setView\("post"\)/);
   assert.match(portal, /instagramQueuePosition/);
   assert.match(portal, /window\.location\.assign\(authUrl\)/);
@@ -95,7 +87,7 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(config, /media-src .*cdninstagram\.com/);
   assert.match(config, /frame-src .*instagram\.com/);
   assert.match(portal, /setInstagramConnected\(true\)/);
-  assert.match(portal, /instagram_source_url: instagramReel\?\.permalink/);
+  assert.match(portal, /instagram_source_url: .*instagramReel\?\.permalink/);
   assert.match(saveFunction, /verifiedMedia\.media_product_type|media_product_type/);
   assert.match(saveFunction, /create_validated_listing/);
   assert.match(saveFunction, /field_errors: fieldErrors/);
@@ -117,10 +109,10 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(upsertAvailabilityMigration, /INSTAGRAM_MEDIA_ID_HAS_MULTIPLE_OWNERS/);
   assert.match(upsertAvailabilityMigration, /first_value\(id\)/);
   assert.match(portal, /set_my_listing_availability/);
-  assert.match(portal, /Mark unavailable/);
+  assert.match(portal, /Mark sold out/);
   assert.match(portal, /Mark available/);
-  assert.match(portal, /listing\.instagram_source_url \? <a/);
-  assert.match(propertyEngagement, /listing\.instagram_source_url\?/);
+  assert.match(portal, /playbackListing\.instagram_source_url && <a/);
+  assert.match(propertyEngagement, /listing\.instagram_media_id\|\|listing\.instagram_source_url/);
 });
 
 test("Instagram property cards allow interaction with the lazy-loaded Reel embed", () => {
@@ -174,7 +166,7 @@ test("property videos preview before playback instead of showing a black frame",
 test("Studio listing deletion is available with confirmation and media cleanup", () => {
   const portal = read("app/Portal.tsx");
   const picker = portal.slice(
-    portal.indexOf("function InstagramReelPicker"),
+    portal.indexOf("function ListingStudio"),
     portal.indexOf("function Dashboard"),
   );
   const styles = read("app/globals.css");
@@ -379,7 +371,7 @@ test("rejected listings can be securely edited and resubmitted", () => {
   assert.match(portal, /createSignedUrl\(listing\.video_path, 1800\)/);
   assert.match(portal, /\(!initial && \(!video \|\| !poster\)\)/);
   assert.match(finalizer, /resubmit_validated_listing/);
-  assert.match(finalizer, /existing\.status!=="rejected"/);
+  assert.match(finalizer, /existing\.owner_id !== user\.id \|\| !\["draft", "rejected"\]\.includes\(existing\.status\)/);
   assert.match(migration, /status='pending_review'/);
   assert.match(migration, /rejection_category=null,rejection_note=null/);
 });

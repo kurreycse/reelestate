@@ -72,8 +72,12 @@ Deno.serve(async request=>{
     }else if(instagramMediaId||!new RegExp(`^${user.id}/${id}\\.(mp4|mov)$`,"i").test(videoPath)||posterPath!==`${user.id}/${id}.jpg`){
       return json({error:"invalid_media_path"},400,origin);
     }
-    const {data:existing}=await admin.from("listings").select("owner_id,status").eq("id",id).maybeSingle();
-    if(existing&&(existing.owner_id!==user.id||existing.status!=="rejected"))return json({error:"resubmission_not_allowed"},409,origin);
+    const { data: existing, error: lookupError } = await admin.from("listings")
+      .select("owner_id,status,row_version").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing && (existing.owner_id !== user.id || !["draft", "rejected"].includes(existing.status))) {
+      return json({ error: "resubmission_not_allowed" }, 409, origin);
+    }
     const requestedStatus=String(data.status||"pending_review");if(!["draft","pending_review"].includes(requestedStatus))return json({error:"invalid_listing_status"},400,origin);const title=String(data.title||"").trim(),description=String(data.description||"").trim(),city=String(data.city||"").trim(),locality=String(data.locality||"").trim(),phone=String(data.contact_phone||"").trim();const purpose=String(data.purpose||"");const propertyType=String(data.property_type||"");const preference=String(data.contact_preference||"");const postedBy=String(data.posted_by||"");
     if(title.length<5||title.length>120||description.length<20||description.length>2000||city.length<2||city.length>100||locality.length<2||locality.length>150||phone.length<8||phone.length>20||!["sale","rent"].includes(purpose)||!["Apartment","Villa","Independent house","Plot","Commercial"].includes(propertyType)||!["call","whatsapp","both"].includes(preference)||!["owner","broker","builder"].includes(postedBy)||!Number.isSafeInteger(Number(data.price_minor))||Number(data.price_minor)<=0)return json({error:"invalid_listing_details"},400,origin);
     if(instagramSourceUrl&&instagramMediaId){const instagramToken=String(data.instagram_access_token||"");if(!instagramToken)return json({error:"instagram_authentication_required"},401,origin);const verifyUrl=new URL(`https://graph.instagram.com/v20.0/${encodeURIComponent(instagramMediaId)}`);verifyUrl.searchParams.set("fields","id,permalink,media_type,media_product_type");verifyUrl.searchParams.set("access_token",instagramToken);const verifyResponse=await fetch(verifyUrl,{cache:"no-store"});const verifiedMedia=await verifyResponse.json() as {id?:string;permalink?:string;media_type?:string;media_product_type?:string};const normalize=(value:string)=>{const parsed=new URL(value);const path=parsed.pathname.endsWith("/")?parsed.pathname.slice(0,-1):parsed.pathname;return `${parsed.origin}${path}`};if(!verifyResponse.ok||verifiedMedia.id!==instagramMediaId||verifiedMedia.media_type!=="VIDEO"||verifiedMedia.media_product_type!=="REELS"||!verifiedMedia.permalink||normalize(verifiedMedia.permalink)!==normalize(instagramSourceUrl))return json({error:"invalid_instagram_source_url"},400,origin);delete data.instagram_access_token;}else delete data.instagram_access_token;
@@ -91,6 +95,30 @@ Deno.serve(async request=>{
     data.poster_path=posterPath||null;
     data.video_duration_seconds=videoDuration;
     data.title=title;data.description=description;data.city=city;data.locality=locality;data.contact_phone=phone;data.amenities=amenities;
+    if (existing?.status === "draft") {
+      // Apply the validated form and status together. Never spread caller-supplied
+      // ownership, moderation fields or access tokens into a privileged update.
+      const fields = [
+        "title", "property_type", "purpose", "price_minor", "city", "locality",
+        "description", "contact_preference", "contact_phone", "video_path", "poster_path",
+        "video_duration_seconds", "instagram_source_url", "furnishing_status", "ownership_type",
+        "possession_status", "available_from", "security_deposit_minor", "maintenance_minor",
+        "tenant_preference", "bedrooms", "bathrooms", "carpet_area_sqft", "builtup_area_sqft",
+        "property_age_years", "floor_number", "total_floors", "parking_spaces", "facing",
+        "project_name", "posted_by", "amenities",
+      ];
+      const changes = Object.fromEntries(fields.map(field => [field, data[field] === "" ? null : data[field]]));
+      const { data: updated, error: updateError } = await admin.from("listings")
+        .update({ ...changes, status: requestedStatus, row_version: existing.row_version + 1, updated_at: new Date().toISOString() })
+        .eq("id", id).eq("owner_id", user.id).eq("status", "draft")
+        .eq("row_version", existing.row_version).select("id").maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return json({ error: "resubmission_not_allowed" }, 409, origin);
+      if (requestedStatus === "pending_review") {
+        await notifyListing(admin, "listing_submitted", { id, owner_id: user.id, title, city, locality });
+      }
+      return json({ accepted: true, listing_id: id, status: requestedStatus }, 200, origin);
+    }
     const {data:listingId,error}=await admin.rpc(existing?"resubmit_validated_listing":"create_validated_listing",{p_owner_id:user.id,p_data:data});if(error)throw error;if(requestedStatus==="draft"){const {error:statusError}=await admin.from("listings").update({status:"draft",updated_at:new Date().toISOString()}).eq("id",listingId).eq("owner_id",user.id);if(statusError)throw statusError}else await notifyListing(admin,"listing_submitted",{id:String(listingId),owner_id:user.id,title,city,locality});return json({accepted:true,listing_id:listingId,status:requestedStatus,resubmitted:Boolean(existing)},201,origin);
   }catch(error){const code=error instanceof Error?error.message:"validation_failed";console.error("Listing finalization failed",code);const safe=code.includes("invalid")||code.includes("unavailable")||code.includes("failed")||code.includes("not_found")?code:"listing_submission_failed";return json({error:safe},400,origin)}
 });

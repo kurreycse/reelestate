@@ -133,63 +133,69 @@ Deno.serve(async (request) => {
     }
 
     const mediaHosts = (url: URL) => url.protocol === "https:" && (url.hostname.endsWith(".cdninstagram.com") || url.hostname.endsWith(".fbcdn.net"));
-    if (!reel.media_url) return json({ error: "instagram_video_unavailable" }, 422, origin);
-    const mediaUrl = new URL(reel.media_url);
-    if (!mediaHosts(mediaUrl)) return json({ error: "instagram_video_unavailable" }, 422, origin);
-    const mediaResponse = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(30000) });
-    if (!mediaResponse.ok || !mediaHosts(new URL(mediaResponse.url))) return json({ error: "instagram_video_download_failed" }, 502, origin);
-    const mediaType = (mediaResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    const declaredSize = Number(mediaResponse.headers.get("content-length") || 0);
-    const maxVideoBytes = 100 * 1024 * 1024;
-    if ((!mediaType.startsWith("video/") && mediaType !== "application/octet-stream") || declaredSize > maxVideoBytes) {
-      return json({ error: "instagram_video_format_invalid" }, 422, origin);
-    }
-    const videoBytes = new Uint8Array(await mediaResponse.arrayBuffer());
-    if (!videoBytes.byteLength || videoBytes.byteLength > maxVideoBytes) return json({ error: "instagram_video_size_invalid" }, 422, origin);
-    const videoExtension = mediaType.includes("quicktime") ? "mov" : "mp4";
-    const videoContentType = mediaType.startsWith("video/") ? mediaType : "video/mp4";
-    const videoPath = `${user.id}/${listingId}.${videoExtension}`;
-    const { error: videoUploadError } = await admin.storage.from("property-videos").upload(videoPath, videoBytes, {
-      contentType: videoContentType,
-      upsert: true,
-      cacheControl: "3600",
-    });
-    if (videoUploadError) throw videoUploadError;
-
+    // A verified Reel can be embedded even when Instagram omits its download URL.
+    // A repair must never replace existing media with a null path.
+    const mediaUrl = reel.media_url ? new URL(reel.media_url) : null;
+    let videoPath: string | null = null;
     let posterPath: string | null = null;
-    if (reel.thumbnail_url) {
-      try {
-        const thumbnailUrl = new URL(reel.thumbnail_url);
-        if (mediaHosts(thumbnailUrl)) {
-          const thumbnailResponse = await fetch(thumbnailUrl, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-          const thumbnailType = (thumbnailResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-          const thumbnailSize = Number(thumbnailResponse.headers.get("content-length") || 0);
-          if (thumbnailResponse.ok && mediaHosts(new URL(thumbnailResponse.url)) && thumbnailType.startsWith("image/") && thumbnailSize <= 5 * 1024 * 1024) {
-            const thumbnailBytes = new Uint8Array(await thumbnailResponse.arrayBuffer());
-            if (thumbnailBytes.byteLength && thumbnailBytes.byteLength <= 5 * 1024 * 1024) {
-              const path = `${user.id}/${listingId}.jpg`;
-              const { error } = await admin.storage.from("property-posters").upload(path, thumbnailBytes, {
-                contentType: thumbnailType,
-                upsert: true,
-                cacheControl: "3600",
-              });
-              if (!error) posterPath = path;
+    if (mediaUrl && mediaHosts(mediaUrl)) {
+      const mediaResponse = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+      if (!mediaResponse.ok || !mediaHosts(new URL(mediaResponse.url))) return json({ error: "instagram_video_download_failed" }, 502, origin);
+      const mediaType = (mediaResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      const declaredSize = Number(mediaResponse.headers.get("content-length") || 0);
+      const maxVideoBytes = 100 * 1024 * 1024;
+      if ((!mediaType.startsWith("video/") && mediaType !== "application/octet-stream")) {
+        return json({ error: "instagram_video_format_invalid" }, 422, origin);
+      }
+      if (declaredSize > maxVideoBytes) return json({ error: "instagram_video_size_invalid" }, 422, origin);
+      const videoBytes = new Uint8Array(await mediaResponse.arrayBuffer());
+      if (!videoBytes.byteLength || videoBytes.byteLength > maxVideoBytes) return json({ error: "instagram_video_size_invalid" }, 422, origin);
+      const videoExtension = mediaType.includes("quicktime") ? "mov" : "mp4";
+      const videoContentType = mediaType.startsWith("video/") ? mediaType : "video/mp4";
+      videoPath = `${user.id}/${listingId}.${videoExtension}`;
+      const { error: videoUploadError } = await admin.storage.from("property-videos").upload(videoPath, videoBytes, {
+        contentType: videoContentType,
+        upsert: true,
+        cacheControl: "3600",
+      });
+      if (videoUploadError) throw videoUploadError;
+
+      if (reel.thumbnail_url) {
+        try {
+          const thumbnailUrl = new URL(reel.thumbnail_url);
+          if (mediaHosts(thumbnailUrl)) {
+            const thumbnailResponse = await fetch(thumbnailUrl, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+            const thumbnailType = (thumbnailResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+            const thumbnailSize = Number(thumbnailResponse.headers.get("content-length") || 0);
+            if (thumbnailResponse.ok && mediaHosts(new URL(thumbnailResponse.url)) && thumbnailType.startsWith("image/") && thumbnailSize <= 5 * 1024 * 1024) {
+              const thumbnailBytes = new Uint8Array(await thumbnailResponse.arrayBuffer());
+              if (thumbnailBytes.byteLength && thumbnailBytes.byteLength <= 5 * 1024 * 1024) {
+                const path = `${user.id}/${listingId}.jpg`;
+                const { error } = await admin.storage.from("property-posters").upload(path, thumbnailBytes, {
+                  contentType: thumbnailType,
+                  upsert: true,
+                  cacheControl: "3600",
+                });
+                if (!error) posterPath = path;
+              }
             }
           }
+        } catch (error) {
+          console.warn("Instagram reel poster could not be stored", error);
         }
-      } catch (error) {
-        console.warn("Instagram reel poster could not be stored", error);
       }
-    }
 
-    const { data: videoAsset } = await admin.storage.from("property-videos").createSignedUrl(videoPath, 300);
-    if (!videoAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
-    if (posterPath) {
-      const { data: posterAsset } = await admin.storage.from("property-posters").createSignedUrl(posterPath, 300);
-      if (!posterAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
+      const { data: videoAsset } = await admin.storage.from("property-videos").createSignedUrl(videoPath, 300);
+      if (!videoAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
+      if (posterPath) {
+        const { data: posterAsset } = await admin.storage.from("property-posters").createSignedUrl(posterPath, 300);
+        if (!posterAsset?.signedUrl) return json({ error: "instagram_video_missing" }, 400, origin);
+      }
+
     }
 
     if (mediaOnly) {
+      if (!videoPath) return json({ error: "instagram_video_unavailable" }, 422, origin);
       const { error: mediaUpdateError } = await admin.from("listings").update({
         video_path: videoPath,
         poster_path: posterPath || null,
@@ -266,7 +272,7 @@ Deno.serve(async (request) => {
       amenities: [],
     };
 
-    const { data: listingId, error: saveError } = await admin.rpc("create_validated_listing", {
+    const { data: savedListingId, error: saveError } = await admin.rpc("create_validated_listing", {
       p_owner_id: user.id,
       p_data: listingData,
     });
@@ -281,33 +287,35 @@ Deno.serve(async (request) => {
       throw saveError;
     }
 
-    const { error: mediaUpdateError } = await admin.from("listings").update({
-      video_path: videoPath,
-      poster_path: posterPath || null,
-      video_duration_seconds: Math.max(1, Number(input.video_duration_seconds) || 1),
-      updated_at: new Date().toISOString(),
-    }).eq("id", listingId).eq("owner_id", user.id);
-    if (mediaUpdateError) throw mediaUpdateError;
+    if (videoPath) {
+      const { error: mediaUpdateError } = await admin.from("listings").update({
+        video_path: videoPath,
+        poster_path: posterPath || null,
+        video_duration_seconds: Math.max(1, Number(input.video_duration_seconds) || 1),
+        updated_at: new Date().toISOString(),
+      }).eq("id", savedListingId).eq("owner_id", user.id);
+      if (mediaUpdateError) throw mediaUpdateError;
+    }
 
     if (requestedStatus === "draft") {
       const { error: statusError } = await admin
         .from("listings")
         .update({ status: "draft", updated_at: new Date().toISOString() })
-        .eq("id", listingId)
+        .eq("id", savedListingId)
         .eq("owner_id", user.id);
       if (statusError) throw statusError;
     }
 
     if (requestedStatus === "pending_review") {
       await notifyListing(admin, "listing_submitted", {
-        id: String(listingId),
+        id: String(savedListingId),
         owner_id: user.id,
         title,
         city,
         locality,
       });
     }
-    return json({ accepted: true, listing_id: listingId, status: requestedStatus, video_path: videoPath, poster_path: posterPath }, 201, origin);
+    return json({ accepted: true, listing_id: savedListingId, status: requestedStatus, video_path: videoPath, poster_path: posterPath }, 201, origin);
   } catch (error) {
     const detail = error instanceof Error
       ? error.message
