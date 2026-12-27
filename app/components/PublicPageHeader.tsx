@@ -12,6 +12,7 @@ export default function PublicPageHeader() {
         <Link href="/?view=post">Post for free</Link>
         <Link href="/?view=dashboard">My posts</Link>
         <Link href="/?view=feedback">Feedback</Link>
+        <Link href="/trust">Trust &amp; Safety</Link>
         <PublicAccountLink />
       </nav>
     </header>

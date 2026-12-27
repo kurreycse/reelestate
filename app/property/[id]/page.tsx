@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import type { Listing } from "../../../lib/types";
 import PublicPageHeader from "../../components/PublicPageHeader";
@@ -77,7 +78,8 @@ export default async function PropertyPage({params}:{params:Promise<{id:string}>
           <PropertyEngagement listing={listing} videoUrl={video?.signedUrl} posterUrl={poster?.signedUrl} contactOnly />
           <EnquiryForm listingId={listing.id}/>
           <p className="property-trust-caption">
-            ReelEstate reviews listings for content. Ownership, legal status and availability are not verified, so confirm before you visit or pay.
+            ReelEstate reviews listing content before publication. Ownership, legal status and availability are not independently verified.
+            Confirm the details with the advertiser before you visit or pay. <Link href="/trust">See our safety guidance</Link>.
           </p>
         </aside>
       </section>

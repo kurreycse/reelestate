@@ -1,4 +1,5 @@
 "use client";
+import Neighbourhood from "./components/Neighbourhood";
 import DiscoverReels from "./components/DiscoverReels";
 import InstagramReelImporter, { type ImportStep } from "./components/InstagramReelImporter";
 import {
@@ -84,14 +85,20 @@ function normalizeInstagramReelUrl(value: string) {
 
 type ImportedReelDetails = {
   title: string;
-  editedCaption?: string;
-  purpose: "sale" | "rent";
+  purpose: "" | "sale" | "rent";
+  postedBy: "" | "owner" | "broker" | "builder";
   price: string;
   city: string;
   locality: string;
   propertyType: string;
   description: string;
   contactPhone: string;
+  contactPreference: "" | "both" | "call" | "whatsapp";
+};
+
+const emptyReelDetails: ImportedReelDetails = {
+  title: "", purpose: "", postedBy: "", price: "", city: "", locality: "",
+  propertyType: "", description: "", contactPhone: "", contactPreference: "",
 };
 
 type ImportedInstagramReel = {
@@ -122,24 +129,41 @@ function instagramReelDraftStorageKey() {
   }
 }
 
+// Older browser caches contain generated values for every fetched reel.
+// Only restore local edits for real drafts that belong to this account.
+function restoreReelDrafts(drafts: { instagram_media_id: string; details: unknown }[]) {
+  let local: Record<string, Partial<ImportedReelDetails>> = {};
+  try {
+    local = JSON.parse(localStorage.getItem(instagramReelDraftStorageKey()) || "{}") ?? {};
+  } catch { /* Keep the database copy when browser storage is unavailable. */ }
+  return Object.fromEntries(drafts.map(({ instagram_media_id: id, details }) => {
+    const saved = details && typeof details === "object" ? details : {};
+    return [id, { ...emptyReelDetails, ...saved, ...local[id] }];
+  }));
+}
+
 const CITY_LOCALITIES = {
   Raipur: [
     "Avanti Vihar",
+    "Devendra Nagar",
     "Kamal Vihar",
     "Khamardih",
     "Mowa",
     "Naya Raipur",
+    "Pandri",
     "Shankar Nagar",
     "Tatibandh",
     "Telibandha",
   ],
   Bilaspur: [
     "Koni",
+    "Link Road",
     "Mangla",
     "Mopka",
     "Nehru Nagar",
     "Rajkishore Nagar",
     "Sarkanda",
+    "Seepat Road",
     "Torwa",
     "Vyapar Vihar",
   ],
@@ -1049,11 +1073,14 @@ function Marketplace({
   const [area, setArea] = useState("all");
   const [furnishing, setFurnishing] = useState("all");
   const [postedBy, setPostedBy] = useState("all");
+  const [postingGuide, setPostingGuide] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [databaseLocalitiesByCity, setDatabaseLocalitiesByCity] = useState<Record<string, string[]>>({});
   const [feedbackListing, setFeedbackListing] = useState<Listing | null>(null);
+  const latestFeedRequest = useRef(0);
   const fetchPage = useCallback(
     async (reset: boolean, cursor?: Listing) => {
+      const requestId = ++latestFeedRequest.current;
       if (reset) setLoading(true);
       else setLoadingMore(true);
       setLoadError("");
@@ -1110,6 +1137,7 @@ function Marketplace({
           p_limit: PAGE_SIZE + 1,
         }));
       const responses = await Promise.all(requests);
+      if (requestId !== latestFeedRequest.current) return;
       const error = responses.find((response) => response.error)?.error;
       if (error) {
         setLoadError("Properties could not be loaded. Please try again.");
@@ -1152,6 +1180,7 @@ function Marketplace({
             };
           }),
         );
+        if (requestId !== latestFeedRequest.current) return;
         setItems((current) =>
           reset
             ? withPosters
@@ -1270,13 +1299,33 @@ function Marketplace({
     setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
     openDiscover();
   };
-  const selectCityCard = (cityName: SupportedCity) => {
+  const selectCity = (cityName: string) => {
     setCity(cityName);
     setLocality("all");
-    setSearchQuery("");
     setSelectedSearchOptions((current) => current.filter((option) => option.startsWith("property:")));
+  };
+  const selectCityCard = (cityName: SupportedCity) => {
+    selectCity(cityName);
+    setSearchQuery("");
     openDiscover();
   };
+  const locationFieldClass = activeFeedTab === "home" ? "home-search-field" : "discovery-filter-group discovery-select-field";
+  const locationFields = <>
+    <label className={locationFieldClass}>
+      <span>City</span>
+      <select name="city" value={city} onChange={event => selectCity(event.target.value)}>
+        <option value="all">All cities</option>
+        {Object.keys(CITY_LOCALITIES).map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>
+    <label className={locationFieldClass}>
+      <span>Locality</span>
+      <select name="locality" value={locality} disabled={city === "all"} onChange={event => setLocality(event.target.value)}>
+        <option value="all">{city === "all" ? "Select city first" : "All localities"}</option>
+        {discoveryLocalities.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>
+  </>;
   const popularLocalities: { city: SupportedCity; items: string[] }[] = [
     { city: "Raipur", items: ["Shankar Nagar", "Pandri", "Telibandha", "Devendra Nagar"] },
     { city: "Bilaspur", items: ["Vyapar Vihar", "Sarkanda", "Link Road", "Seepat Road"] },
@@ -1331,24 +1380,7 @@ function Marketplace({
                     maxLength={120}
                   />
                 </label>
-                <label className="discovery-filter-group discovery-select-field">
-                  <span>City</span>
-                  <select value={city} onChange={(event) => {
-                    setCity(event.target.value);
-                    setLocality("all");
-                    setSelectedSearchOptions((options) => options.filter((option) => !option.startsWith("locality:")));
-                  }}>
-                    <option value="all">All cities</option>
-                    {Object.keys(CITY_LOCALITIES).map((name) => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </label>
-                <label className="discovery-filter-group discovery-select-field">
-                  <span>Locality</span>
-                  <select value={locality} disabled={city === "all"} onChange={(event) => setLocality(event.target.value)}>
-                    <option value="all">{city === "all" ? "Select a city first" : "All localities"}</option>
-                    {discoveryLocalities.map((name) => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </label>
+                {locationFields}
                 <fieldset className="discovery-filter-group">
                   <legend>Buy or rent</legend>
                   <div className="discovery-pill-grid two">
@@ -1466,7 +1498,7 @@ function Marketplace({
               {(city !== "all" || locality !== "all") && (
                 <div className="discovery-active-chips">
                   {city !== "all" && (
-                    <button type="button" onClick={() => { setCity("all"); setLocality("all"); }}>
+                    <button type="button" onClick={() => selectCity("all")}>
                       {city} <X />
                     </button>
                   )}
@@ -1525,55 +1557,67 @@ function Marketplace({
     <section className="marketplace market-home">
       <div className="home-hero">
         <div className="home-hero-copy">
-          <h1>See the property<br />before you visit.</h1>
-          <p>Find homes for sale or rent on ReelEstate.co.in. Explore video listings from owners, brokers and builders.</p>
-          <form className="home-hero-search" onSubmit={(event) => { event.preventDefault(); openDiscover(); }}>
-            <div className="home-hero-intents" role="group" aria-label="Looking to buy or rent">
-              <button type="button" className={purpose === "sale" ? "selected" : ""} aria-pressed={purpose === "sale"} onClick={() => setPurpose("sale")}>Buy</button>
-              <button type="button" className={purpose === "rent" ? "selected" : ""} aria-pressed={purpose === "rent"} onClick={() => setPurpose("rent")}>Rent</button>
-              <button type="button" className="home-hero-post" onClick={onPost}>Post a property</button>
-            </div>
-            <div className="home-hero-search-pill">
-              <label className="sr-only" htmlFor="home-search-input">City, locality or property name</label>
-              <input
-                id="home-search-input"
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="City, locality or property name"
-                maxLength={120}
-              />
-              <button type="submit">Search</button>
-            </div>
-            <small className="home-hero-review">Live listings are reviewed before they go up. Confirm ownership and availability before you visit.</small>
-          </form>
+          <Neighbourhood />
+          <div className="home-guide-switch" role="group" aria-label="How to use ReelEstate">
+            <button type="button" aria-pressed={!postingGuide} onClick={() => setPostingGuide(false)}>Buyers &amp; renters</button>
+            <button type="button" aria-pressed={postingGuide} onClick={() => setPostingGuide(true)}>Owners &amp; brokers</button>
+          </div>
+          {postingGuide ? <>
+            <h1>Reach beyond your followers.<br/><em>Post for free.</em></h1>
+            <p><strong>No paid ads needed.</strong> List your property for rent or sale to reach more people actively looking in your area.</p>
+            <button className="home-start-post" type="button" onClick={onPost}>Post your property for free <ArrowRight size={18}/></button>
+          </> : <>
+            <h1>Watch the walkthrough.<br/><em>Call or WhatsApp directly.</em></h1>
+            <p><strong>No more commenting on reels or sending DMs.</strong> Ask the owner or broker about the price, availability or a visit.</p>
+            <form className="home-hero-search" onSubmit={event => { event.preventDefault(); openDiscover(); }}>
+              <div className="home-hero-intents" role="group" aria-label="Looking to buy or rent">
+                <button type="button" aria-pressed={purpose === "sale"} onClick={() => { setPurpose("sale"); setBudget("all"); }}>Buy</button>
+                <button type="button" aria-pressed={purpose === "rent"} onClick={() => { setPurpose("rent"); setBudget("all"); }}>Rent</button>
+              </div>
+              {locationFields}
+              <label className="home-search-field home-location-query">
+                <span>Property name</span>
+                <input id="home-search-input" type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
+                  placeholder="Optional" maxLength={120}/>
+              </label>
+              <button type="submit" aria-label="Search properties"><Search size={18}/><span>Search</span></button>
+            </form>
+          </>}
+          <small className="home-hero-review">Listings are reviewed before publication. Confirm ownership and availability before visiting.</small>
         </div>
         <section className="home-intro" aria-labelledby="home-intro-heading">
           <div className="home-intro-content">
             <h2 id="home-intro-heading">How ReelEstate works</h2>
-            <ul>
-              <li>
-                <Video aria-hidden="true" />
-                <div><h3>Tour homes from your phone</h3>
-                  <p>Watch short walkthroughs to see the layout, light and space in each room.</p></div>
-              </li>
-              <li>
-                <Heart aria-hidden="true" />
-                <div><h3>Save the ones that fit</h3>
-                  <p>Filter by neighbourhood and budget. Tap the heart to keep a property on your shortlist.</p></div>
-              </li>
-              <li>
-                <MessageCircle aria-hidden="true" />
-                <div><h3>Plan a visit</h3>
-                  <p>Call or WhatsApp the person who posted the listing to arrange a visit. No need to follow them on Instagram or comment on the reel.</p></div>
-              </li>
+            <ul aria-live="polite" aria-atomic="true">
+              {postingGuide ? <>
+                <li><Video aria-hidden="true"/>
+                  <div><h3>Share your walkthrough</h3>
+                    <p>Upload a video, import reels from Instagram or paste a public reel link.</p></div>
+                </li>
+                <li><MapPin aria-hidden="true"/>
+                  <div><h3>Add your property details</h3>
+                    <p>Enter the location, price and contact number. Save a private draft if you want to finish later.</p></div>
+                </li>
+                <li><Check aria-hidden="true"/>
+                  <div><h3>Submit for review</h3>
+                    <p>Once approved, your listing goes live. Interested buyers and renters can contact you directly.</p></div>
+                </li>
+              </> : <>
+                <li><Search aria-hidden="true"/>
+                  <div><h3>Search for a place</h3>
+                    <p>Choose Buy or Rent and pick a city. Select a locality or search the whole city.</p></div>
+                </li>
+                <li><Heart aria-hidden="true"/>
+                  <div><h3>Watch and shortlist</h3>
+                    <p>Play a walkthrough to see the layout and natural light. Tap the heart to save homes you like.</p></div>
+                </li>
+                <li><MessageCircle aria-hidden="true"/>
+                  <div><h3>Plan a visit</h3>
+                    <p>Use the phone or WhatsApp button on the listing to ask questions and agree on a time to visit.</p></div>
+                </li>
+              </>}
             </ul>
           </div>
-          <svg className="home-skyline" aria-hidden="true" viewBox="0 0 720 110" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-            <circle cx="556" cy="55" r="39" fill="#e39970" stroke="none" />
-            <path fill="#17392f" d="M0 110V56h53v54h15V75l42-32 42 32v35h20V20h68v90h18V50h55v60h20V86l43-34 43 34v24h25V68h68v42h17V82l41-32 41 32v28h17V31h55v79h15V62h32v48"/>
-            <path d="M7 70h35M7 84h35M98 110V82h23v28M184 20V9h43v11M184 35h44M184 51h44M184 67h44M184 83h44M270 64h30M270 78h30M270 92h30M366 110V86h20v24M456 82h44M456 96h44M560 110V83h20v27M640 44h30M640 60h30M640 76h30M640 92h30"/>
-          </svg>
         </section>
       </div>
 
@@ -1673,31 +1717,6 @@ function Marketplace({
         </div>
       </section>
 
-      <section className="home-steps-section" aria-labelledby="home-steps-heading">
-        <div className="home-section-inner">
-          <h2 id="home-steps-heading">Watch. Shortlist. Contact. Visit.</h2>
-          <div className="home-steps-grid">
-            <article className="is-accent">
-              <span>WATCH</span>
-              <p>Short walkthroughs from owners and brokers, shot on a phone.</p>
-            </article>
-            <article>
-              <span>SHORTLIST</span>
-              <p>Save the places that fit and come back to them later.</p>
-            </article>
-            <article>
-              <span>CONTACT</span>
-              <p>Call or WhatsApp the person who posted the property.</p>
-            </article>
-            <article>
-              <span>VISIT</span>
-              <p>Go in person only once the video has earned it.</p>
-            </article>
-          </div>
-          <p className="home-steps-note">Every walkthrough is a real place, filmed by the person who knows it best.</p>
-        </div>
-      </section>
-
       <section className="home-cities-section" aria-labelledby="market-cities-heading">
         <div className="home-section-inner">
           <h2 id="market-cities-heading">Browse by city</h2>
@@ -1765,7 +1784,7 @@ function Marketplace({
 
 function PostForm({
   user,
-  accountType,
+  startWithLink = false,
   onDone,
   onRequireLogin,
   onOpenInstagramImport,
@@ -1776,7 +1795,7 @@ function PostForm({
   onClearInstagramImport,
 }: {
   user?: Session["user"] | null;
-  accountType?: Profile["account_type"];
+  startWithLink?: boolean;
   onDone: () => void;
   onRequireLogin?: () => void;
   onOpenInstagramImport?: () => void;
@@ -1795,47 +1814,28 @@ function PostForm({
   const [video, setVideo] = useState<File | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [mediaSource, setMediaSource] = useState<"instagram" | "upload">(
-    initial
-      ? initial.instagram_source_url && !initial.video_path
-        ? "instagram"
-        : "upload"
-      : instagramReel
-        ? "upload"
-        : "instagram",
+    (initial ? initial.instagram_source_url && !initial.video_path : startWithLink) ? "instagram" : "upload",
   );
   const [instagramUrl, setInstagramUrl] = useState(initial?.instagram_source_url || "");
   const [duration, setDuration] = useState(
     initial?.video_duration_seconds || 0,
   );
   const [preview, setPreview] = useState(initial?.video_url || "");
-  const [purpose, setPurpose] = useState<"sale" | "rent">(
-    initial?.purpose || instagramReel?.listingDetails?.purpose || "sale",
+  const savedDetails = instagramReel?.listingDetails;
+  const [purpose, setPurpose] = useState<ImportedReelDetails["purpose"]>(
+    initial?.purpose ?? savedDetails?.purpose ?? "",
   );
-  const importedCaption = instagramReel?.caption?.replace(/\s+/g, " ").trim() || "";
-  const importedTitle = initial?.title ||
-    instagramReel?.listingDetails?.title ||
-    (importedCaption ? importedCaption.slice(0, 70) : "Instagram reel property listing");
-  const importedDescription = initial?.description ||
-    instagramReel?.listingDetails?.description ||
-    (importedCaption || "A short property walkthrough imported from Instagram.");
   const [propertyType, setPropertyType] = useState(
-    initial?.property_type || instagramReel?.listingDetails?.propertyType || "Apartment",
+    initial?.property_type ?? savedDetails?.propertyType ?? "",
   );
-  const importedCity = initial?.city || instagramReel?.listingDetails?.city;
-  const initialCity: SupportedCity =
-    importedCity && importedCity in CITY_LOCALITIES
-      ? (importedCity as SupportedCity)
-      : "Raipur";
-  const importedLocality = initial?.locality || instagramReel?.listingDetails?.locality;
-  const initialLocality =
-    importedLocality && CITY_LOCALITIES[initialCity].includes(importedLocality as never)
-      ? importedLocality
-      : initial || instagramReel?.listingDetails?.locality
-        ? "__custom__"
-        : CITY_LOCALITIES.Raipur[0];
-  const [propertyCity, setPropertyCity] = useState<SupportedCity>(initialCity);
-  const [propertyLocality, setPropertyLocality] =
-    useState<string>(initialLocality);
+  const initialCity = initial?.city ?? savedDetails?.city ?? "";
+  const initialLocality = initial?.locality ?? savedDetails?.locality ?? "";
+  const [propertyCity, setPropertyCity] = useState(initialCity);
+  const localities: readonly string[] = Object.hasOwn(CITY_LOCALITIES, propertyCity)
+    ? CITY_LOCALITIES[propertyCity as SupportedCity] : [];
+  const [propertyLocality, setPropertyLocality] = useState(
+    initialLocality && !localities.includes(initialLocality) ? "__custom__" : initialLocality,
+  );
   const normalizedInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
   useEffect(() => {
     if (!instagramReel || initial || video) return;
@@ -2009,19 +2009,19 @@ function PostForm({
           ? Math.round(Number(form.get("security_deposit")) * 100)
           : null,
       maintenance_minor:
-        purpose === "rent"
-          ? Math.round(Number(form.get("maintenance") || 0) * 100)
+        purpose === "rent" && form.get("maintenance")
+          ? Math.round(Number(form.get("maintenance")) * 100)
           : null,
       tenant_preference:
         purpose === "rent" ? form.get("tenant_preference") : null,
-      bedrooms: Number(form.get("bedrooms") || 0) || null,
-      bathrooms: Number(form.get("bathrooms") || 0) || null,
+      bedrooms: form.get("bedrooms") ? Number(form.get("bedrooms")) : null,
+      bathrooms: form.get("bathrooms") ? Number(form.get("bathrooms")) : null,
       carpet_area_sqft: Number(form.get("carpet_area") || 0) || null,
       builtup_area_sqft: Number(form.get("builtup_area") || 0) || null,
-      property_age_years: Number(form.get("property_age") || 0),
-      floor_number: Number(form.get("floor") || 0),
-      total_floors: Number(form.get("total_floors") || 0) || null,
-      parking_spaces: Number(form.get("parking") || 0),
+      property_age_years: form.get("property_age") ? Number(form.get("property_age")) : null,
+      floor_number: form.get("floor") ? Number(form.get("floor")) : null,
+      total_floors: form.get("total_floors") ? Number(form.get("total_floors")) : null,
+      parking_spaces: form.get("parking") ? Number(form.get("parking")) : null,
       facing: form.get("facing") || null,
       project_name: form.get("project_name") || null,
       posted_by: form.get("posted_by"),
@@ -2060,26 +2060,26 @@ function PostForm({
     </section>
   );
 
-  if (previewData) return (
-    <section className="workspace publisher-preview publisher-form">
-      <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
-      <div className="publisher-preview-layout">
-        <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
-        <article className="publisher-preview-card">
-          <span className="eyebrow">{previewData.type} · For {purpose}</span>
-          <h2>{previewData.title}</h2>
-          <p className="detail-location"><MapPin /> {previewData.locality}, {previewData.city}</p>
-          <div className="detail-price">{money(Math.round(Number(previewData.price || 0) * 100), "INR")}</div>
-          <p className="detail-description">{previewData.description}</p>
-          <div className="detail-facts"><span><small>Area</small><b>{previewData.carpet_area || "Not specified"} sq.ft.</b></span>{previewData.bedrooms && <span><small>Bedrooms</small><b>{previewData.bedrooms} BHK</b></span>}</div>
-          <div className="publisher-preview-actions"><button className="secondary" onClick={() => setPreviewData(null)}>Edit</button>{!initial && <button className="secondary" onClick={() => { setPreviewData(null); window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[name="listing_status"][value="draft"]')?.click(), 0); }}>Save as Draft</button>}<button className="primary" onClick={() => { setPreviewData(null); window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[name="listing_status"][value="pending_review"]')?.click(), 0); }}>{initial?.status === "draft" ? "Submit for review" : initial ? "Resubmit for review" : "Submit for Review"}</button></div>
-        </article>
-      </div>
-    </section>
-  );
+  return <>
+    {previewData && (
+      <section className="workspace publisher-preview publisher-form">
+        <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
+        <div className="publisher-preview-layout">
+          <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
+          <article className="publisher-preview-card">
+            <span className="eyebrow">{previewData.type} · For {purpose}</span>
+            <h2>{previewData.title}</h2>
+            <p className="detail-location"><MapPin /> {previewData.locality}, {previewData.city}</p>
+            <div className="detail-price">{money(Math.round(Number(previewData.price || 0) * 100), "INR")}</div>
+            <p className="detail-description">{previewData.description}</p>
+            <div className="detail-facts"><span><small>Area</small><b>{previewData.carpet_area || "Not specified"} sq.ft.</b></span>{previewData.bedrooms && <span><small>Bedrooms</small><b>{previewData.bedrooms} BHK</b></span>}</div>
+            <div className="publisher-preview-actions"><button className="secondary" onClick={() => setPreviewData(null)}>Edit</button>{!initial && <button className="secondary" onClick={() => { setPreviewData(null); window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[name="listing_status"][value="draft"]')?.click(), 0); }}>Save as Draft</button>}<button className="primary" onClick={() => { setPreviewData(null); window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[name="listing_status"][value="pending_review"]')?.click(), 0); }}>{initial?.status === "draft" ? "Submit for review" : initial ? "Resubmit for review" : "Submit for Review"}</button></div>
+          </article>
+        </div>
+      </section>
+    )}
 
-  return (
-    <section className="workspace publisher-form post-redesign">
+    <section className="workspace publisher-form post-redesign" style={previewData ? { display: "none" } : undefined}>
       <div className="post-redesign-grid">
         <div className="post-guide-col">
           <h1>
@@ -2089,8 +2089,8 @@ function PostForm({
           </h1>
           <div className="post-guide-steps">
             <article className="is-accent">
-              <h2>Paste a Reel or upload</h2>
-              <p>Use an Instagram Reel you&apos;ve already posted, or upload a walkthrough from your phone.</p>
+              <h2>Choose your video</h2>
+              <p>Upload a walkthrough, import from Instagram or paste a public reel link.</p>
             </article>
             <article>
               <h2>Add the basics</h2>
@@ -2141,9 +2141,9 @@ function PostForm({
 
           {instagramReel && (
             <div className="instagram-import-banner">
-              <span className="eyebrow">Step 2 · Confirm property details</span>
+              <span className="eyebrow">Property details</span>
               <p>{instagramReel.username || "Instagram reel"}</p>
-              <small>Reel connected · review the prefilled caption and complete the listing details.</small>
+              <small>Reel connected. Enter the property details below.</small>
               {instagramQueueTotal > 1 && (
                 <small>Listing {instagramQueuePosition} of {instagramQueueTotal}</small>
               )}
@@ -2156,7 +2156,7 @@ function PostForm({
           {mediaSource === "instagram" ? (
             <div className="post-media-block">
               <label>
-                Instagram Reel link
+                Paste Reel link from Instagram
                 <input
                   name="instagram_url"
                   type="url"
@@ -2167,7 +2167,7 @@ function PostForm({
                   maxLength={2048}
                 />
               </label>
-              {normalizedInstagramUrl && (
+              {!previewData && normalizedInstagramUrl && (
                 <div className="instagram-link-preview post-inline-embed">
                   <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
                 </div>
@@ -2177,7 +2177,7 @@ function PostForm({
             <div className="post-media-block">
               {preview ? (
                 <div className="post-video-preview-wrap">
-                  <video src={preview} controls playsInline />
+                  {!previewData && <video src={preview} controls playsInline />}
                   <label className="replace">
                     Replace video
                     <input
@@ -2207,7 +2207,7 @@ function PostForm({
               Property name
               <input
                 name="title"
-                defaultValue={importedTitle}
+                defaultValue={initial?.title ?? savedDetails?.title ?? ""}
                 placeholder="e.g. 2 BHK near the station"
                 required
                 minLength={5}
@@ -2220,12 +2220,13 @@ function PostForm({
                   name="city"
                   value={propertyCity}
                   onChange={(e) => {
-                    const next = e.target.value as SupportedCity;
-                    setPropertyCity(next);
-                    setPropertyLocality(CITY_LOCALITIES[next][0]);
+                    setPropertyCity(e.target.value);
+                    setPropertyLocality("");
                   }}
                   required
                 >
+                  <option value="">Select city</option>
+                  {initialCity && !Object.hasOwn(CITY_LOCALITIES, initialCity) && <option>{initialCity}</option>}
                   {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map(
                     (value) => (
                       <option key={value}>{value}</option>
@@ -2236,11 +2237,13 @@ function PostForm({
               <label>
                 Locality
                 <select
+                  disabled={!propertyCity}
                   value={propertyLocality}
                   onChange={(e) => setPropertyLocality(e.target.value)}
                   required
                 >
-                  {CITY_LOCALITIES[propertyCity].map((value) => (
+                  <option value="">{propertyCity ? "Select locality" : "Select city first"}</option>
+                  {localities.map((value) => (
                     <option key={value}>{value}</option>
                   ))}
                   <option value="__custom__">Other / Add new locality</option>
@@ -2252,7 +2255,7 @@ function PostForm({
                 New locality
                 <input
                   name="locality"
-                  defaultValue={initial?.locality || instagramReel?.listingDetails?.locality}
+                  defaultValue={propertyCity === initialCity && !localities.includes(initialLocality) ? initialLocality : ""}
                   placeholder="Enter locality name"
                   minLength={2}
                   maxLength={150}
@@ -2273,6 +2276,7 @@ function PostForm({
                   onChange={(e) => setPropertyType(e.target.value)}
                   required
                 >
+                  <option value="">Select property type</option>
                   <option value="Apartment">Apartment</option>
                   <option value="Villa">Villa</option>
                   <option value="Independent house">Independent house</option>
@@ -2285,8 +2289,10 @@ function PostForm({
                 <select
                   name="purpose"
                   value={purpose}
-                  onChange={(e) => setPurpose(e.target.value as "sale" | "rent")}
+                  required
+                  onChange={(e) => setPurpose(e.target.value as typeof purpose)}
                 >
+                  <option value="">Select purpose</option>
                   <option value="sale">For sale</option>
                   <option value="rent">For rent</option>
                 </select>
@@ -2294,10 +2300,10 @@ function PostForm({
             </div>
             <div className="form-grid two">
               <label>
-                {purpose === "sale" ? "Asking price (₹)" : "Monthly rent (₹)"}
+                {purpose === "rent" ? "Monthly rent (₹)" : "Asking price (₹)"}
                 <input
                   name="price"
-                  defaultValue={initial ? initial.price_minor / 100 : instagramReel?.listingDetails?.price || undefined}
+                  defaultValue={initial ? initial.price_minor / 100 : savedDetails?.price || undefined}
                   type="number"
                   min="1"
                   placeholder="Enter the price"
@@ -2311,7 +2317,7 @@ function PostForm({
                   defaultValue={initial?.carpet_area_sqft}
                   type="number"
                   min="1"
-                  placeholder="1250"
+                  placeholder="Enter area"
                   required
                 />
               </label>
@@ -2320,7 +2326,10 @@ function PostForm({
               WhatsApp number
               <input
                 name="phone"
-                defaultValue={initial?.contact_phone || user?.phone || "+91 "}
+                type="tel"
+                minLength={8}
+                maxLength={20}
+                defaultValue={initial?.contact_phone ?? savedDetails?.contactPhone ?? ""}
                 placeholder="For people to reach you"
                 required
               />
@@ -2329,25 +2338,22 @@ function PostForm({
               Description
               <textarea
                 name="description"
-                defaultValue={initial?.description || importedDescription}
+                defaultValue={initial?.description ?? savedDetails?.description ?? ""}
                 placeholder="What makes this property special? Mention layout, natural light and surroundings."
                 minLength={20}
                 maxLength={2000}
                 required
               />
             </label>
-          </div>
-
-          <details className="post-more-details">
-            <summary>More property details &amp; amenities</summary>
             <div className="form-grid two">
               <label>
                 Posted by
                 <select
                   name="posted_by"
-                  defaultValue={initial?.posted_by || (accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner")}
+                  defaultValue={initial?.posted_by ?? savedDetails?.postedBy ?? ""}
                   required
                 >
+                  <option value="">Select role</option>
                   <option value="owner">Property owner</option>
                   <option value="broker">Broker</option>
                   <option value="builder">Builder / developer</option>
@@ -2357,13 +2363,126 @@ function PostForm({
                 Preferred contact
                 <select
                   name="contact"
-                  defaultValue={initial?.contact_preference || "both"}
+                  required
+                  defaultValue={initial?.contact_preference ?? savedDetails?.contactPreference ?? ""}
                 >
+                  <option value="">Select contact method</option>
                   <option value="both">Call or WhatsApp</option>
                   <option value="call">Call only</option>
                   <option value="whatsapp">WhatsApp only</option>
                 </select>
               </label>
+              {propertyType && propertyType !== "Plot" && (
+                <label>
+                  Furnishing
+                  <select
+                    name="furnishing"
+                    defaultValue={initial?.furnishing_status ?? ""}
+                    required
+                  >
+                    <option value="">Select furnishing</option>
+                    <option value="unfurnished">Unfurnished</option>
+                    <option value="semi_furnished">Semi-furnished</option>
+                    <option value="fully_furnished">Fully furnished</option>
+                  </select>
+                </label>
+              )}
+              {purpose === "sale" ? (
+                <>
+                  <label>
+                    Ownership type
+                    <select
+                      name="ownership"
+                      defaultValue={initial?.ownership_type ?? ""}
+                      required
+                    >
+                      <option value="">Select ownership</option>
+                      <option value="freehold">Freehold</option>
+                      <option value="leasehold">Leasehold</option>
+                      <option value="power_of_attorney">Power of attorney</option>
+                      <option value="cooperative_society">
+                        Co-operative society
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Possession status
+                    <select
+                      name="possession"
+                      defaultValue={initial?.possession_status ?? ""}
+                      required
+                    >
+                      <option value="">Select possession status</option>
+                      <option value="ready_to_move">Ready to move</option>
+                      <option value="under_construction">
+                        Under construction
+                      </option>
+                    </select>
+                  </label>
+                </>
+              ) : purpose === "rent" && (
+                <>
+                  <label>
+                    Security deposit (₹)
+                    <input
+                      name="security_deposit"
+                      defaultValue={
+                        initial?.security_deposit_minor != null
+                          ? initial.security_deposit_minor / 100
+                          : undefined
+                      }
+                      type="number"
+                      min="0"
+                      placeholder="Enter the deposit"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Available from
+                    <input
+                      name="available_from"
+                      type="date"
+                      defaultValue={initial?.available_from}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Monthly maintenance (₹)
+                    <input
+                      name="maintenance"
+                      defaultValue={
+                        initial?.maintenance_minor != null
+                          ? initial.maintenance_minor / 100
+                          : undefined
+                      }
+                      type="number"
+                      min="0"
+                    />
+                  </label>
+                  {!["Plot", "Commercial"].includes(propertyType) && (
+                    <label>
+                      Preferred tenant
+                      <select
+                        name="tenant_preference"
+                        defaultValue={initial?.tenant_preference ?? ""}
+                        required
+                      >
+                        <option value="">Select tenant preference</option>
+                        <option value="any">Any</option>
+                        <option value="family">Family</option>
+                        <option value="bachelor">Bachelor</option>
+                        <option value="company">Company lease</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          <details className="post-more-details">
+            <summary>More property details &amp; amenities (optional)</summary>
+            <div className="form-grid two">
               <label>
                 Project / society name
                 <input
@@ -2382,7 +2501,7 @@ function PostForm({
                     type="number"
                     min="0"
                     max="20"
-                    placeholder="3"
+                    placeholder="Optional"
                   />
                 </label>
               )}
@@ -2395,7 +2514,7 @@ function PostForm({
                     type="number"
                     min="0"
                     max="20"
-                    placeholder="2"
+                    placeholder="Optional"
                   />
                 </label>
               )}
@@ -2408,14 +2527,14 @@ function PostForm({
                       defaultValue={initial?.builtup_area_sqft}
                       type="number"
                       min="1"
-                      placeholder="1500"
+                      placeholder="Optional"
                     />
                   </label>
                   <label>
                     Property age (years)
                     <input
                       name="property_age"
-                      defaultValue={initial?.property_age_years ?? 0}
+                      defaultValue={initial?.property_age_years}
                       type="number"
                       min="0"
                       max="200"
@@ -2425,7 +2544,7 @@ function PostForm({
                     Floor number
                     <input
                       name="floor"
-                      defaultValue={initial?.floor_number ?? 0}
+                      defaultValue={initial?.floor_number}
                       type="number"
                       min="-5"
                       max="200"
@@ -2445,7 +2564,7 @@ function PostForm({
                     Parking spaces
                     <input
                       name="parking"
-                      defaultValue={initial?.parking_spaces ?? 0}
+                      defaultValue={initial?.parking_spaces}
                       type="number"
                       min="0"
                       max="50"
@@ -2473,107 +2592,6 @@ function PostForm({
                   ))}
                 </select>
               </label>
-              {propertyType !== "Plot" && (
-                <label>
-                  Furnishing
-                  <select
-                    name="furnishing"
-                    defaultValue={initial?.furnishing_status || "unfurnished"}
-                    required
-                  >
-                    <option value="unfurnished">Unfurnished</option>
-                    <option value="semi_furnished">Semi-furnished</option>
-                    <option value="fully_furnished">Fully furnished</option>
-                  </select>
-                </label>
-              )}
-              {purpose === "sale" ? (
-                <>
-                  <label>
-                    Ownership type
-                    <select
-                      name="ownership"
-                      defaultValue={initial?.ownership_type || "freehold"}
-                      required
-                    >
-                      <option value="freehold">Freehold</option>
-                      <option value="leasehold">Leasehold</option>
-                      <option value="power_of_attorney">Power of attorney</option>
-                      <option value="cooperative_society">
-                        Co-operative society
-                      </option>
-                    </select>
-                  </label>
-                  <label>
-                    Possession status
-                    <select
-                      name="possession"
-                      defaultValue={initial?.possession_status || "ready_to_move"}
-                      required
-                    >
-                      <option value="ready_to_move">Ready to move</option>
-                      <option value="under_construction">
-                        Under construction
-                      </option>
-                    </select>
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label>
-                    Security deposit (₹)
-                    <input
-                      name="security_deposit"
-                      defaultValue={
-                        initial?.security_deposit_minor != null
-                          ? initial.security_deposit_minor / 100
-                          : undefined
-                      }
-                      type="number"
-                      min="0"
-                      placeholder="50000"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Available from
-                    <input
-                      name="available_from"
-                      type="date"
-                      defaultValue={initial?.available_from}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Monthly maintenance (₹)
-                    <input
-                      name="maintenance"
-                      defaultValue={
-                        initial?.maintenance_minor != null
-                          ? initial.maintenance_minor / 100
-                          : 0
-                      }
-                      type="number"
-                      min="0"
-                    />
-                  </label>
-                  {!["Plot", "Commercial"].includes(propertyType) && (
-                    <label>
-                      Preferred tenant
-                      <select
-                        name="tenant_preference"
-                        defaultValue={initial?.tenant_preference || "any"}
-                        required
-                      >
-                        <option value="any">Any</option>
-                        <option value="family">Family</option>
-                        <option value="bachelor">Bachelor</option>
-                        <option value="company">Company lease</option>
-                      </select>
-                    </label>
-                  )}
-                </>
-              )}
             </div>
             {propertyType !== "Plot" && (
               <fieldset className="amenities">
@@ -2602,7 +2620,9 @@ function PostForm({
             )}
           </details>
 
-          <p className="post-upload-hint">Upload a video instead of a Reel link if you don&apos;t have one posted yet.</p>
+          {mediaSource === "instagram" && (
+            <p className="post-upload-hint">No video upload is needed. Keep the reel public so people can watch it.</p>
+          )}
 
           {error && (
             <div className="form-error">
@@ -2632,7 +2652,7 @@ function PostForm({
         </form>
       </div>
     </section>
-  );
+  </>;
 }
 
 function EnquiryInbox({
@@ -2735,20 +2755,16 @@ function EnquiryInbox({
 
 function ListingStudio({
   onDirect,
-  contactPhone,
   onSaved,
   connected,
-  accountType,
   profile,
   ownerId,
   listings,
   onEditListing,
 }: {
   onDirect: () => void;
-  contactPhone: string;
   onSaved: () => void;
   connected: boolean;
-  accountType?: Profile["account_type"];
   profile?: Profile | null;
   ownerId: string;
   listings: Listing[];
@@ -2799,7 +2815,6 @@ function ListingStudio({
   const [saveProgress, setSaveProgress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [postedBy, setPostedBy] = useState<"owner" | "broker" | "builder">(accountType === "broker" ? "broker" : accountType === "builder" ? "builder" : "owner");
   const profileInstagramId = profile?.instagram_id || "";
 
   async function sharePublisherCatalogue() {
@@ -2916,18 +2931,7 @@ function ListingStudio({
         timestamp: item.created_at,
         listingStatus: item.status,
       }));
-      let localDetails: Record<string, ImportedReelDetails> = {};
-      try {
-        localDetails = JSON.parse(localStorage.getItem(instagramReelDraftStorageKey()) || "{}") as Record<string, ImportedReelDetails>;
-      } catch { /* Database draft details remain available if local storage is malformed. */ }
-      const databaseDetails = Object.fromEntries((storedDrafts || []).map((draft) => [draft.instagram_media_id, draft.details && typeof draft.details === "object" ? draft.details as ImportedReelDetails : {}]));
-      const detailsByReel = Object.fromEntries(drafts.map((reel) => {
-        const caption = reel.caption.replace(/\s+/g, " ").trim();
-        const defaults: ImportedReelDetails = { title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel", editedCaption: caption, purpose: "sale", price: "", city: "Raipur", locality: CITY_LOCALITIES.Raipur[0], propertyType: "Apartment", description: `${caption} Property walkthrough imported from Instagram.`.slice(0, 2000), contactPhone };
-        return [reel.id, { ...defaults, ...databaseDetails[reel.id], ...localDetails[reel.id] }];
-      }));
-      const storedRole = (storedDrafts || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
-      if (storedRole?.postedBy) setPostedBy(storedRole.postedBy as typeof postedBy);
+      const detailsByReel = restoreReelDrafts(storedDrafts || []);
       setReels([...drafts, ...submitted]);
       setReelDetails(detailsByReel);
       setSelectedReelIds([]);
@@ -2938,7 +2942,7 @@ function ListingStudio({
     } finally {
       setLoadingSaved(false);
     }
-  }, [contactPhone, ownerId]);
+  }, [ownerId]);
 
   const fetchReels = useCallback(async () => {
     const token = localStorage.getItem(INSTAGRAM_TOKEN_KEY);
@@ -3086,20 +3090,6 @@ function ListingStudio({
         ...fetched.filter((reel) => !savedMediaIds.has(reel.id) && !draftIds.has(reel.id)),
         ...databaseDrafts.map((draft) => ({ ...draft, ...fetchedById.get(draft.id), id: draft.id, isDraft: true })),
       ];
-      let savedDetails: Record<string, ImportedReelDetails> = {};
-      for (const draft of storedDraftsResponse.data || []) {
-        if (draft.details && typeof draft.details === "object") savedDetails[draft.instagram_media_id] = draft.details as ImportedReelDetails;
-      }
-      try {
-        const localDrafts = JSON.parse(
-          localStorage.getItem(instagramReelDraftStorageKey()) || "{}",
-        ) as Record<string, ImportedReelDetails>;
-        savedDetails = { ...savedDetails, ...localDrafts };
-      } catch {
-        localStorage.removeItem(instagramReelDraftStorageKey());
-      }
-      const savedPostingRole = (storedDraftsResponse.data || []).find((draft) => draft.details && typeof draft.details === "object" && ["owner", "broker", "builder"].includes(String((draft.details as Record<string, unknown>).postedBy)))?.details as Record<string, unknown> | undefined;
-      if (savedPostingRole?.postedBy) setPostedBy(savedPostingRole.postedBy as typeof postedBy);
       const submitted = savedListings.map((item) => ({
         id: item.instagram_media_id!,
         listingId: item.id,
@@ -3116,25 +3106,10 @@ function ListingStudio({
       setReels(Array.from(new Map([...next, ...submitted].map((reel) => [reel.id, reel])).values()));
       setSelectedReelIds((current) => current.filter((id) => next.some((reel) => reel.id === id)));
 
-      const detailsByReel = Object.fromEntries(next.map((reel) => {
-        const caption = reel.caption.replace(/\s+/g, " ").trim();
-        const defaults: ImportedReelDetails = {
-          title: caption.slice(0, 70).length >= 5 ? caption.slice(0, 70) : "Instagram property reel",
-          editedCaption: caption,
-          purpose: "sale",
-          price: "",
-          city: "Raipur",
-          locality: CITY_LOCALITIES.Raipur[0],
-          propertyType: "Apartment",
-          description: reel.caption.length >= 20
-            ? reel.caption.slice(0, 2000)
-            : `${reel.caption} Property walkthrough imported from Instagram.`.slice(0, 2000),
-          contactPhone,
-        };
-        return [reel.id, { ...defaults, ...savedDetails[reel.id] }];
-      }));
-      setReelDetails(detailsByReel);
-      localStorage.setItem(instagramReelDraftStorageKey(), JSON.stringify(detailsByReel));
+      const savedDetails = restoreReelDrafts(storedDraftsResponse.data || []);
+      setReelDetails(Object.fromEntries(next.map((reel) => [
+        reel.id, savedDetails[reel.id] ?? { ...emptyReelDetails },
+      ])));
       setLastFetchAt(new Date());
       setStep("Select");
       const foundCount = next.filter((reel) => !("isDraft" in reel && reel.isDraft)).length;
@@ -3159,7 +3134,7 @@ function ListingStudio({
     } finally {
       setFetching(false);
     }
-  }, [contactPhone, profileInstagramId, ownerId, resetInstagram]);
+  }, [profileInstagramId, ownerId, resetInstagram]);
 
   useEffect(() => {
     void loadStoredReels();
@@ -3259,6 +3234,7 @@ function ListingStudio({
 
   function validateReel(details?: ImportedReelDetails) {
     const fields: string[] = [];
+    if (!details || !["owner", "broker", "builder"].includes(details.postedBy)) fields.push("Select who is posting the listing.");
     if (!details || details.title.trim().length < 5) fields.push("Enter a title of at least 5 characters.");
     if (!details || !["Apartment", "Villa", "Independent house", "Plot", "Commercial"].includes(details.propertyType)) fields.push("Choose a property type.");
     if (!details || !["sale", "rent"].includes(details.purpose)) fields.push("Choose sale or rent.");
@@ -3266,6 +3242,7 @@ function ListingStudio({
     if (!details || details.city.trim().length < 2) fields.push("Enter a city.");
     if (!details || details.locality.trim().length < 2) fields.push("Enter a locality.");
     if (!details || details.description.trim().length < 20) fields.push("Enter a description of at least 20 characters.");
+    if (!details || !["both", "call", "whatsapp"].includes(details.contactPreference)) fields.push("Choose a contact method.");
     if (!details || details.contactPhone.trim().length < 8 || details.contactPhone.trim().length > 20) fields.push("Enter a valid contact number.");
     return fields;
   }
@@ -3332,7 +3309,7 @@ function ListingStudio({
             username: reel.username || null,
             caption: reel.caption || "",
             timestamp: reel.timestamp || null,
-            details: { ...details, postedBy },
+            details,
             updated_at: new Date().toISOString(),
           }, { onConflict: "instagram_media_id" });
           if (draftError) throw new Error(["42501", "23505"].includes(draftError.code || "") ? "This Reel is already saved to another Reelestate account." : "This Reel could not be saved as a draft. Please retry.");
@@ -3353,27 +3330,10 @@ function ListingStudio({
             city: details.city.trim(),
             locality: details.locality.trim(),
             description: details.description.trim(),
-            contact_preference: "both",
+            contact_preference: details.contactPreference,
             contact_phone: details.contactPhone.trim(),
             video_duration_seconds: 1,
-            furnishing_status: null,
-            ownership_type: details.purpose === "sale" ? "freehold" : null,
-            possession_status: details.purpose === "sale" ? "ready_to_move" : null,
-            available_from: null,
-            security_deposit_minor: null,
-            maintenance_minor: null,
-            tenant_preference: null,
-            bedrooms: null,
-            bathrooms: null,
-            carpet_area_sqft: null,
-            builtup_area_sqft: null,
-            property_age_years: 0,
-            floor_number: 0,
-            total_floors: null,
-            parking_spaces: 0,
-            facing: null,
-            project_name: null,
-            posted_by: postedBy,
+            posted_by: details.postedBy,
             amenities: [],
             instagram_source_url: reel.permalink,
             instagram_media_id: reel.id,
@@ -3487,21 +3447,32 @@ function ListingStudio({
         <strong>{details.title}</strong>
         <p>{details.description}</p>
         <p>{details.propertyType} for {details.purpose} · ₹{Number(details.price).toLocaleString("en-IN")}
-          <br/>{details.locality}, {details.city}<br/>{details.contactPhone}</p>
+          <br/>{details.locality}, {details.city}<br/>{details.contactPhone} · {details.postedBy}</p>
       </div>}
       {details && step === "Details" && <div className="instagram-reel-details">
-
           <label>Listing title<input value={details.title} maxLength={120} minLength={5} aria-invalid={fieldErrors.some((message) => message.includes("title"))} onChange={(event) => updateReelDetails(reel.id, { title: event.target.value })} /></label>
           <div className="form-grid two">
-            <label>Purpose<select value={details.purpose} onChange={(event) => updateReelDetails(reel.id, { purpose: event.target.value as "sale" | "rent" })}><option value="sale">For sale</option><option value="rent">For rent</option></select></label>
-            <label>{details.purpose === "sale" ? "Sale price (INR)" : "Monthly rent (INR)"}<input type="number" min="1" value={details.price} aria-invalid={fieldErrors.some((message) => message.includes("price"))} onChange={(event) => updateReelDetails(reel.id, { price: event.target.value })} /></label>
+            <label>Purpose<select value={details.purpose} onChange={(event) => updateReelDetails(reel.id, { purpose: event.target.value as ImportedReelDetails["purpose"] })}><option value="">Select purpose</option><option value="sale">For sale</option><option value="rent">For rent</option></select></label>
+            <label>{!details.purpose ? "Price (INR)" : details.purpose === "sale" ? "Sale price (INR)" : "Monthly rent (INR)"}<input type="number" min="1" value={details.price} aria-invalid={fieldErrors.some((message) => message.includes("price"))} onChange={(event) => updateReelDetails(reel.id, { price: event.target.value })} /></label>
           </div>
           <div className="form-grid two">
-            <label>Property type<select value={details.propertyType} onChange={(event) => updateReelDetails(reel.id, { propertyType: event.target.value })}><option>Apartment</option><option>Villa</option><option>Independent house</option><option>Plot</option><option>Commercial</option></select></label>
-            <label>City<select value={details.city} onChange={(event) => updateReelDetails(reel.id, { city: event.target.value, locality: CITY_LOCALITIES[event.target.value as SupportedCity][0] })}>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>
+            <label>Property type<select value={details.propertyType} onChange={(event) => updateReelDetails(reel.id, { propertyType: event.target.value })}><option value="">Select property type</option><option>Apartment</option><option>Villa</option><option>Independent house</option><option>Plot</option><option>Commercial</option></select></label>
+            <label>City<select value={details.city} onChange={(event) => updateReelDetails(reel.id, { city: event.target.value, locality: "" })}><option value="">Select city</option>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>
           </div>
-          <label>Locality<input value={details.locality} maxLength={150} onChange={(event) => updateReelDetails(reel.id, { locality: event.target.value })} /></label>
+          <label>Locality<input disabled={!details.city} value={details.locality} maxLength={150} onChange={(event) => updateReelDetails(reel.id, { locality: event.target.value })} /></label>
           <label>Description<textarea value={details.description} minLength={20} maxLength={2000} onChange={(event) => updateReelDetails(reel.id, { description: event.target.value })} rows={3} /></label>
+          <label>Posted by<select value={details.postedBy} onChange={event => updateReelDetails(reel.id, { postedBy: event.target.value as ImportedReelDetails["postedBy"] })}>
+            <option value="">Select role</option>
+            <option value="owner">Owner</option>
+            <option value="broker">Broker</option>
+            <option value="builder">Builder</option>
+          </select></label>
+          <label>Preferred contact<select value={details.contactPreference} onChange={event => updateReelDetails(reel.id, { contactPreference: event.target.value as ImportedReelDetails["contactPreference"] })}>
+            <option value="">Select contact method</option>
+            <option value="both">Call or WhatsApp</option>
+            <option value="call">Call only</option>
+            <option value="whatsapp">WhatsApp only</option>
+          </select></label>
           <label>Contact number<input type="tel" value={details.contactPhone} minLength={8} maxLength={20} onChange={(event) => updateReelDetails(reel.id, { contactPhone: event.target.value })} /></label>
         </div>}
 
@@ -3518,7 +3489,7 @@ function ListingStudio({
   }, [step, activeStage]);
   const records = <>
           <div className="studio-list-toolbar"><label className="studio-search"><Search size={16}/><input type="search" value={reelSearch} onChange={(event) => setReelSearch(event.target.value)} placeholder="Search captions"/></label><label className="studio-sort">Sort<select value={reelSort} onChange={(event) => setReelSort(event.target.value as "newest" | "oldest")}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>{isConnected && verifiedHandle && <span className="studio-username">@{verifiedHandle}</span>}</div>
-          {importing && <div className="studio-selection-row"><label><input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)}/>Select all shown <small>({visibleSelectableReels.length})</small></label><span>{selectedReels.length.toLocaleString("en-IN")} selected</span>{(isConnected || reels.length > 0) && <label className="studio-posted-by">Posting as<select value={postedBy} onChange={(event) => setPostedBy(event.target.value as typeof postedBy)}><option value="owner">Owner</option><option value="broker">Broker</option><option value="builder">Builder</option></select></label>}</div>}
+          {importing && <div className="studio-selection-row"><label><input ref={selectAllRef} type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectableReels.length} onChange={(event) => setVisibleReelsSelected(event.target.checked)}/>Select all shown <small>({visibleSelectableReels.length})</small></label><span>{selectedReels.length.toLocaleString("en-IN")} selected</span></div>}
           {loadingSaved ? <div className="studio-empty"><Loader2 className="spin" size={22}/><b>Loading saved records…</b><p>Your posts will appear here shortly.</p></div> : <>
             {stageReels.length > 0 && <div className="studio-reel-grid">{stageReels.map(renderReel)}</div>}
             {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>
@@ -3577,7 +3548,7 @@ function ListingStudio({
         {activeStage === "Import History" ? <section className="studio-history-panel"><div className="studio-history-heading"><div><h2>Saved Instagram imports</h2><p>These records are loaded from your ReelEstate database. Opening this page does not call Instagram.</p></div><span>{historyReels.length.toLocaleString("en-IN")} records</span></div>{historyReels.length ? <div className="studio-history-table"><div className="studio-history-row header"><span>Original Caption</span><span>Instagram Media ID</span><span>Stage</span><span>Published</span></div>{historyReels.map((reel) => <div className="studio-history-row" key={reel.id}><span>{reel.caption || "Instagram reel"}</span><code>{reel.id}</code><span className={`studio-status ${reel.isDraft ? "draft" : reel.listingStatus === "pending_review" ? "review" : "live"}`}>{reel.isDraft ? "Draft" : reel.listingStatus === "pending_review" ? "In review" : reel.listingStatus === "approved" || reel.listingStatus === "published" ? "Live" : reel.listingStatus}</span><time>{reel.timestamp ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(reel.timestamp)) : "—"}</time></div>)}</div> : <div className="studio-empty"><FileText size={24}/><b>No Instagram imports saved yet</b><p>Fetch new reels when you’re ready. Saved records will appear in this history.</p></div>}</section> : <>
           {showSelection ? <InstagramReelImporter
             step={step} count={selectedReels.length} busy={loadingSaved || fetching || saving}
-            connected={isConnected} drafts={activeStage === "Draft"} handle={verifiedHandle} role={postedBy} onConnect={() => connect()} onSwitch={() => connect(true)}
+            connected={isConnected} drafts={activeStage === "Draft"} handle={verifiedHandle} onConnect={() => connect()} onSwitch={() => connect(true)}
             onStep={(next) => {
               setError("");
               setNotice("");
@@ -4410,7 +4381,7 @@ export default function Portal() {
   const [queue, setQueue] = useState<Listing[]>([]);
   const [analyticsItems, setAnalyticsItems] = useState<Listing[]>([]);
   const [editing, setEditing] = useState<Listing | null>(null);
-  const [publisherSource, setPublisherSource] = useState<"source" | "direct">("source");
+  const [publisherSource, setPublisherSource] = useState<"source" | "direct" | "link">("direct");
   const [instagramImportQueue, setInstagramImportQueue] = useState<ImportedInstagramReel[]>([]);
   const [instagramQueueTotal, setInstagramQueueTotal] = useState(0);
   const load = useCallback(async () => {
@@ -4529,6 +4500,7 @@ export default function Portal() {
   }, []);
   function guarded(next: View) {
     if (next === "post") {
+      setEditing(null);
       setPublisherSource("direct");
       setView("post");
       setMenu(false);
@@ -4559,7 +4531,7 @@ export default function Portal() {
         if (requestedView === "profile") {
           setShowProfile(true);
         } else {
-          if (requestedView === "post") setPublisherSource("source");
+          if (requestedView === "post") setPublisherSource("direct");
           setView(requestedView);
         }
       } else if (requestedView === "feedback") {
@@ -4772,7 +4744,6 @@ export default function Portal() {
           <PostForm
           key={editing?.id || instagramImportQueue[0]?.id || "new"}
           user={session.user}
-          accountType={profile?.account_type}
           onRequireLogin={() => setLogin(true)}
           onOpenInstagramImport={() => setPublisherSource("source")}
           initial={editing || undefined}
@@ -4808,11 +4779,9 @@ export default function Portal() {
           />
         ) : publisherSource === "source" && session ? (
           <ListingStudio
-            onDirect={() => setPublisherSource("direct")}
+            onDirect={() => setPublisherSource("link")}
             connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
-            contactPhone={profile?.phone_e164 || session.user.phone || ""}
             onSaved={() => void load()}
-            accountType={profile?.account_type}
             profile={profile}
             ownerId={profile?.id || session.user.id}
             listings={mine}
@@ -4820,9 +4789,9 @@ export default function Portal() {
           />
         ) : (
           <PostForm
-            key="direct-new"
+            key={publisherSource}
+            startWithLink={publisherSource === "link"}
             user={session?.user}
-            accountType={profile?.account_type}
             onRequireLogin={() => setLogin(true)}
             onOpenInstagramImport={() => setPublisherSource("source")}
             instagramQueuePosition={1}
@@ -4841,11 +4810,9 @@ export default function Portal() {
         />
       ) : view === "dashboard" && session ? (
         <ListingStudio
-          onDirect={() => { setPublisherSource("direct"); setView("post"); }}
+          onDirect={() => { setPublisherSource("link"); setView("post"); }}
           connected={Boolean(localStorage.getItem(INSTAGRAM_TOKEN_KEY))}
-          contactPhone={profile?.phone_e164 || session.user.phone || ""}
           onSaved={() => void load()}
-          accountType={profile?.account_type}
           profile={profile}
           ownerId={profile?.id || session.user.id}
           listings={mine}

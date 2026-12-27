@@ -46,6 +46,9 @@ test("verified link submission works without media and cannot clear video on rep
     }),
   }));
   assert.equal((await submit()).status, 201);
+  for (const field of ["ownership_type", "possession_status", "property_age_years", "floor_number", "parking_spaces"]) {
+    assert.equal(writes[0][field], null, field);
+  }
   assert.equal(writes[0].video_path, null);
   assert.equal(writes[0].instagram_source_url, permalink);
   assert.equal((await submit({ media_only: true })).status, 422);

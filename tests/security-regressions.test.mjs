@@ -74,7 +74,8 @@ test("Instagram reel import shows connected reels inline with multi-select playb
   assert.match(picker, /const listingId = reel\.listingId \|\| crypto\.randomUUID\(\)/);
   assert.match(picker, /supabase\.rpc\("get_my_listings"\)/);
   assert.match(picker, /!savedMediaIds\.has\(reel\.id\) && !draftIds\.has\(reel\.id\)/);
-  assert.match(picker, /\.\.\.defaults, \.\.\.savedDetails\[reel\.id\]/);
+  assert.match(picker, /restoreReelDrafts\(storedDraftsResponse\.data/);
+  assert.match(picker, /savedDetails\[reel\.id\] \?\? \{ \.\.\.emptyReelDetails \}/);
   assert.match(picker, /setVisibleReelsSelected/);
   assert.match(picker, /from\("instagram_reel_drafts"\)\.upsert/);
   assert.match(picker, /setSelectedReelIds\(\(current\) => current\.filter\(\(id\) => id !== reel\.id\)/);

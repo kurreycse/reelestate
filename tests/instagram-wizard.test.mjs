@@ -15,7 +15,7 @@ test("Instagram wizard gates selection, draft writes, validation and final submi
     const events = [];
     function buttons(step, count = 2, busy = false) {
       const view = Wizard({
-        step, count, busy, connected: true, role: "owner",
+        step, count, busy, connected: true,
         onConnect: () => events.push("connect"),
         onSwitch: () => events.push("switch"),
         onStep: next => events.push(next),

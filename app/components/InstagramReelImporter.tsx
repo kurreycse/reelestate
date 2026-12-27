@@ -13,7 +13,6 @@ type Props = Readonly<{
   connected: boolean;
   drafts: boolean;
   handle?: string | null;
-  role: string;
   children: ReactNode;
   onStep: (step: ImportStep) => void;
   onConnect: () => void;
@@ -22,7 +21,7 @@ type Props = Readonly<{
 }>;
 
 export default function InstagramReelImporter({
-  step, count, busy, connected, drafts, handle, role, children, onStep, onConnect, onSwitch, onSave,
+  step, count, busy, connected, drafts, handle, children, onStep, onConnect, onSwitch, onSave,
 }: Props) {
   if (drafts && step === "Select") return <div inert={busy}>{children}</div>;
   const labels = [connected && handle ? "Connected" : "Instagram", "Choose reels", "Details", "Review"];
@@ -49,12 +48,12 @@ export default function InstagramReelImporter({
     </section> : <>
       <p className="reel-guide" aria-live="polite">{step === "Select"
         ? "Select one or more reels to save as private drafts."
-        : step === "Details" ? "Check the title and description from Instagram, then add the price, location and contact details."
+        : step === "Details" ? "Enter the property details, price and contact number for each reel."
         : "Check the details below. Your listings will go live only after approval."}</p>
       <div inert={busy}>{children}</div>
       {step === "Review" && !connected && <button className="studio-button-primary" disabled={busy} onClick={() => onConnect()}>Reconnect Instagram to submit</button>}
       <footer className="studio-action-bar">
-        <div><b>{count} {step === "Select" ? "selected" : noun}</b><small>Posting as {role}</small></div>
+        <div><b>{count} {step === "Select" ? "selected" : noun}</b></div>
         <button className="studio-button-secondary" disabled={busy} onClick={() => onStep(steps[index - 1])}>
           {step === "Details" ? "All drafts" : step === "Review" ? "Edit details" : "Back"}
         </button>
