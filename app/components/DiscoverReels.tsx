@@ -99,8 +99,8 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
       }}/>
       : active && embed ? <iframe src={embed + "/embed/"} title={item.title}
         allow="autoplay 'none'; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>
-      : <div className="walk-cover" style={item.poster_url ? {backgroundImage:'url("' + item.poster_url + '")'} : undefined}>
-        {!item.poster_url && <strong>{item.property_type}<br/>{item.locality}</strong>}
+      : <div className={`walk-cover${isDummyListing(item) ? " walk-sample-cover" : ""}`} style={item.poster_url ? {backgroundImage:'url("' + item.poster_url + '")'} : undefined}>
+        {!item.poster_url && <strong>{isDummyListing(item) ? item.title.replace(/ in .+$/, "") : <>{item.property_type}<br/>{item.locality}</>}</strong>}
       </div>}
     {!(active && embed) && <>
       <button type="button" className="walk-open" onClick={native ? togglePlay : embed ? onActivate : onOpen}
