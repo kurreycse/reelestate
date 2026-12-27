@@ -99,7 +99,11 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
       }}/>
       : active && embed ? <iframe src={embed + "/embed/"} title={item.title}
         allow="autoplay 'none'; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>
-      : <div className={`walk-cover${isDummyListing(item) ? " walk-sample-cover" : ""}`} style={item.poster_url ? {backgroundImage:'url("' + item.poster_url + '")'} : undefined}>
+      : <div className={`walk-cover${isDummyListing(item) ? " walk-sample-cover" : ""}`} style={item.poster_url ? {backgroundImage:'url("' + item.poster_url + '")'} : isDummyListing(item) ? {
+        backgroundImage: "url('/property-reel-contact-sheet.png')",
+        backgroundSize: "500% 400%",
+        backgroundPosition: `${(item.poster_index % 5) * 25}% ${Math.floor(item.poster_index / 5) * 33.333}%`,
+      } : undefined}>
         {!item.poster_url && <strong>{isDummyListing(item) ? item.title.replace(/ in .+$/, "") : <>{item.property_type}<br/>{item.locality}</>}</strong>}
       </div>}
     {!(active && embed) && <>
