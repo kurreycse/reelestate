@@ -6,8 +6,8 @@ const sans = Plus_Jakarta_Sans({ variable: "--font-sans", subsets: ["latin"] });
 
 export function generateMetadata(): Metadata {
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "https://reelestate.co.in";
-  const title = "ReelEstate — See the property before you visit";
-  const description = "Discover reviewed real estate video walkthroughs from owners and brokers. Compare property details, then connect directly by call or WhatsApp.";
+  const title = "ReelEstate | Real property videos. Direct contact.";
+  const description = "Find homes, plots and rentals through real property videos. Compare details, then call or WhatsApp the owner or broker directly.";
   return {
     metadataBase: new URL(origin), title, description,
     icons: {
