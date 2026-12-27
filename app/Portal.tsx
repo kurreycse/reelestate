@@ -150,6 +150,7 @@ const CITY_LOCALITIES = {
     "Khamardih",
     "Mowa",
     "Naya Raipur",
+    "Old Dhamtari Road",
     "Pandri",
     "Shankar Nagar",
     "Tatibandh",
