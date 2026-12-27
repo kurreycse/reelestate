@@ -177,6 +177,7 @@ export default function DiscoverReels({items, onDemo, onLogin}: Props) {
           else window.location.assign("/property/" + item.id);
         }}/>
       <div className="walk-copy">
+        {demo && <small className="walk-sample-label">Sample listing</small>}
         <h3>{demo ? <button onClick={() => onDemo(item)}>{title}</button> : <a href={"/property/" + item.id}>{title}</a>}</h3>
         <p>{facts.join(" · ")}</p>
         <div className="walk-contact">

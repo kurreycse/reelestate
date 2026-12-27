@@ -55,7 +55,7 @@ import {
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { recordEngagement } from "../lib/analytics";
 import type { Listing, Profile, PropertyEnquiry } from "../lib/types";
-import { isDummyListing } from "../lib/dummyListings";
+import { DUMMY_LISTINGS, isDummyListing } from "../lib/dummyListings";
 import { appConfig } from "../lib/config";
 import marketStyles from "./marketplace.module.css";
 import DeleteAccountAction from "./user-account-delete/DeleteAccountAction";
@@ -1184,7 +1184,7 @@ function Marketplace({
         if (requestId !== latestFeedRequest.current) return;
         setItems((current) =>
           reset
-            ? withPosters
+            ? [...DUMMY_LISTINGS, ...withPosters]
             : [
                 ...current,
                 ...withPosters.filter(

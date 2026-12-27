@@ -3449,6 +3449,7 @@ html,body{background:#f7f5eb;color:#17392f}
 .walk-copy h3 a:hover { text-decoration:underline; }
 .walk-copy p { font-size:14px; line-height:1.45; color:#58685f; margin:6px 0 12px; }
 .walk-contact { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:auto; font-size:13px; }
+.walk-sample-label{display:inline-block;margin-bottom:5px;color:var(--coral);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .walk-contact > :first-child { text-transform:capitalize; justify-content:flex-start; overflow-wrap:anywhere; }
 .walk-contact .walk-chat { flex:none; padding:9px 12px; background:#dcebdc; color:#17392f; border-radius:24px; font-size:12px; font-weight:700; }
 .walk-chat:hover { background:#17392f; color:white; }
