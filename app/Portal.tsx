@@ -1161,23 +1161,15 @@ function Marketplace({
         );
         const withPosters = await Promise.all(
           page.map(async (item) => {
-            const [poster, video] = await Promise.all([
-              item.poster_path
-                ? supabase.storage
-                    .from("property-posters")
-                    .createSignedUrl(item.poster_path, 3600)
-                : Promise.resolve({ data: null }),
-              item.video_path
-                ? supabase.storage
-                    .from("property-videos")
-                    .createSignedUrl(item.video_path, 3600)
-                : Promise.resolve({ data: null }),
-            ]);
+            const poster = item.poster_path
+              ? await supabase.storage
+                  .from("property-posters")
+                  .createSignedUrl(item.poster_path, 3600)
+              : { data: null };
             return {
               ...item,
               view_count: countMap.get(item.id) || 0,
               poster_url: poster.data?.signedUrl,
-              video_url: video.data?.signedUrl,
             };
           }),
         );

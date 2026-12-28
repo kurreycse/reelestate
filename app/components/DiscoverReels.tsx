@@ -39,9 +39,12 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState("");
+  const [loadingVideo, setLoadingVideo] = useState(false);
   const started = useRef(false);
   const completed = useRef(false);
-  const native = Boolean(item.video_url && !failed);
+  const videoUrl = item.video_url || resolvedVideoUrl;
+  const native = Boolean(videoUrl && !failed);
   const embed = !native && item.instagram_source_url?.match(/^https:\/\/(?:www\.)?instagram\.com\/(?:reels?|p)\/[a-z0-9_-]+/i)?.[0];
   useEffect(() => {
     const el = video.current;
@@ -62,8 +65,26 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
     };
   }, [active, native]);
 
+  useEffect(() => {
+    if (!active || !videoUrl || !video.current) return;
+    void video.current.play().catch(() => {
+      // Browsers may require a second click after the signed URL arrives.
+    });
+  }, [active, videoUrl]);
+
   function togglePlay() {
     const el = video.current;
+    if (!el && item.video_path && !videoUrl && !loadingVideo) {
+      setLoadingVideo(true);
+      void supabase.storage.from("property-videos").createSignedUrl(item.video_path, 3600)
+        .then(({ data, error }) => {
+          if (!error && data?.signedUrl) setResolvedVideoUrl(data.signedUrl);
+          else setFailed(true);
+        })
+        .finally(() => setLoadingVideo(false));
+      onActivate();
+      return;
+    }
     if (!el) return;
     if (!el.paused) {
       el.pause();
@@ -76,7 +97,7 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
   }
 
   return <div className="walk-media">
-    {native ? <video ref={video} src={item.video_url} poster={item.poster_url} muted={muted}
+    {native ? <video ref={video} src={videoUrl} poster={item.poster_url} muted={muted}
       preload={item.poster_url ? "none" : "metadata"} playsInline
       onVolumeChange={e => setMuted(e.currentTarget.muted)}
       onError={() => setFailed(true)} onPause={() => setPlaying(false)}
@@ -113,7 +134,7 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
           {playing ? <Pause size={20}/> : <Play size={22} fill="currentColor"/>}
         </span>
         {embed && <small>Instagram Reel</small>}
-        {!native && !embed && <small>View property</small>}
+        {!native && !embed && <small>{loadingVideo ? "Loading video" : item.video_path ? "Play walkthrough" : "View property"}</small>}
       </button>
       <span className="walk-purpose">{item.purpose === "sale" ? "For sale" : "For rent"}</span>
       <div className="walk-location"><strong>{price(item)}</strong>
