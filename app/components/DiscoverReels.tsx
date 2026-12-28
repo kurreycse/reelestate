@@ -128,8 +128,8 @@ function Walkthrough({ item, active, saved, onSave, onOpen, onActivate }: {
         {!item.poster_url && <strong>{isDummyListing(item) ? item.title.replace(/ in .+$/, "") : <>{item.property_type}<br/>{item.locality}</>}</strong>}
       </div>}
     {!(active && embed) && <>
-      <button type="button" className="walk-open" onClick={native ? togglePlay : embed ? onActivate : onOpen}
-        aria-label={native ? playing ? "Pause walkthrough" : "Play walkthrough" : "View " + item.title}>
+      <button type="button" className="walk-open" onClick={native || item.video_path ? togglePlay : embed ? onActivate : onOpen}
+        aria-label={native || item.video_path ? playing ? "Pause walkthrough" : "Play walkthrough" : "View " + item.title}>
         <span className={playing ? "walk-pause" : ""}>
           {playing ? <Pause size={20}/> : <Play size={22} fill="currentColor"/>}
         </span>
