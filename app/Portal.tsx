@@ -4462,7 +4462,16 @@ function Admin({
 }
 
 export default function Portal() {
-  const [view, setView] = useState<View>("feed");
+  const [view, setViewState] = useState<View>("feed");
+  const navigatingBackRef = useRef(false);
+  const setView = (next: View) => {
+    if (!navigatingBackRef.current && next !== view) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", next);
+      window.history.pushState({ portalView: next }, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    setViewState(next);
+  };
   const [activeFeedTab, setActiveFeedTab] = useState<"home" | "explore">("home");
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -4477,7 +4486,6 @@ export default function Portal() {
   const [queue, setQueue] = useState<Listing[]>([]);
   const [analyticsItems, setAnalyticsItems] = useState<Listing[]>([]);
   const [editing, setEditing] = useState<Listing | null>(null);
-  const returnViewRef = useRef<View | null>(null);
   const [publisherSource, setPublisherSource] = useState<"source" | "direct" | "link">("direct");
   const [instagramImportQueue, setInstagramImportQueue] = useState<ImportedInstagramReel[]>([]);
   const [instagramQueueTotal, setInstagramQueueTotal] = useState(0);
@@ -4726,18 +4734,16 @@ export default function Portal() {
       video_url: video.data?.signedUrl,
       poster_url: poster.data?.signedUrl,
     });
-    returnViewRef.current = view;
-    window.history.pushState({ portalView: "post" }, "", "?view=post");
     setView("post");
   }
   useEffect(() => {
     const handlePopState = () => {
-      if (!returnViewRef.current) return;
-      const previousView = returnViewRef.current;
-      returnViewRef.current = null;
+      const next = history.state?.portalView as View | undefined;
+      navigatingBackRef.current = true;
       setEditing(null);
-      setPublisherSource("source");
-      setView(previousView);
+      setPublisherSource(next === "post" ? "source" : "direct");
+      setViewState(next || "feed");
+      navigatingBackRef.current = false;
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
