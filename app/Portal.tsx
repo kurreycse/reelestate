@@ -1582,6 +1582,12 @@ function Marketplace({
           </>}
           <small className="home-hero-review">Listings are reviewed before publication. Confirm ownership and availability before visiting.</small>
         </div>
+        <div className="home-hero-video" aria-label="ReelEstate promotional video">
+          <video className="home-hero-video-player" controls playsInline preload="metadata">
+            <source src={REELESTATE_PROMO_VIDEO_URL} type="video/mp4" />
+            Your browser does not support video playback.
+          </video>
+        </div>
         <section className="home-intro" aria-labelledby="home-intro-heading">
           <div className="home-intro-content">
             <h2 id="home-intro-heading">How ReelEstate works</h2>
@@ -1617,20 +1623,6 @@ function Marketplace({
           </div>
         </section>
       </div>
-
-      <section className="home-promo-video" aria-labelledby="home-promo-video-heading">
-        <div className="home-section-inner">
-          <div className="home-promo-video-copy">
-            <span className="eyebrow">See ReelEstate in action</span>
-            <h2 id="home-promo-video-heading">Property discovery, made simple.</h2>
-            <p>Watch how buyers, renters, owners and brokers use ReelEstate to move from a walkthrough to a real conversation.</p>
-          </div>
-          <video className="home-promo-video-player" controls playsInline preload="metadata">
-            <source src={REELESTATE_PROMO_VIDEO_URL} type="video/mp4" />
-            Your browser does not support video playback.
-          </video>
-        </div>
-      </section>
 
       <section className="home-types-section" aria-labelledby="market-home-types-heading">
         <div className="home-section-inner">
