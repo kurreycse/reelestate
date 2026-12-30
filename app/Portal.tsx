@@ -2834,7 +2834,7 @@ function ListingStudio({
   listings: Listing[];
   onEditListing: (listing: Listing) => void;
 }) {
-  const [activeStage, setActiveStage] = useState<"Initial" | "Uploaded" | "Draft" | "Review" | "Live" | "Import History">("Initial");
+  const [activeStage, setActiveStage] = useState<"Initial" | "Uploaded" | "Draft" | "Rejected" | "Review" | "Live" | "Import History">("Initial");
   const [step, setStep] = useState<ImportStep>("Connect");
   function openStage(stage: typeof activeStage) {
     setActiveStage(stage);
@@ -3237,7 +3237,8 @@ function ListingStudio({
   const rejectedReels = useMemo(() => reels.filter((reel) => reel.listingStatus === "rejected"), [reels]);
   const submittedReels = useMemo(() => reels.filter((reel) => Boolean(reel.listingId)), [reels]);
   const newReels = useMemo(() => reels.filter((reel) => !reel.listingId && !reel.isDraft), [reels]);
-  const visibleDrafts = useMemo(() => [...savedDrafts, ...rejectedReels].filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [savedDrafts, rejectedReels, reelSearch]);
+  const visibleDrafts = useMemo(() => savedDrafts.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [savedDrafts, reelSearch]);
+  const visibleRejected = useMemo(() => rejectedReels.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [rejectedReels, reelSearch]);
   const visibleSubmitted = useMemo(() => submittedReels.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [submittedReels, reelSearch]);
   const visibleReels = useMemo(() => {
     const query = reelSearch.trim().toLowerCase();
@@ -3261,18 +3262,21 @@ function ListingStudio({
   const studioCounts = {
     Initial: newReels.length,
     Uploaded: studioListings.length,
-    Draft: savedDrafts.length + rejectedReels.length + draftListings.length,
+    Draft: savedDrafts.length + draftListings.length,
+    Rejected: rejectedReels.length + studioListings.filter((listing) => listing.status === "rejected").length,
     Review: reviewReels.length + reviewListings.length,
     Live: liveReels.length + liveListings.length,
     "Import History": historyReels.length,
   };
   const stageReels = activeStage === "Initial" ? visibleReels
     : activeStage === "Draft" ? visibleDrafts
+    : activeStage === "Rejected" ? visibleRejected
     : activeStage === "Review" ? visibleSubmitted.filter((reel) => reel.listingStatus === "pending_review")
     : activeStage === "Live" ? visibleSubmitted.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published")
     : [];
   const stageListings = activeStage === "Uploaded" ? studioListings
     : activeStage === "Draft" ? draftListings
+    : activeStage === "Rejected" ? studioListings.filter((listing) => listing.status === "rejected")
     : activeStage === "Review" ? reviewListings
     : activeStage === "Live" ? liveListings
     : [];
@@ -3554,7 +3558,7 @@ function ListingStudio({
   const editing = step === "Details" || step === "Review";
   const importing = activeStage === "Initial";
   const showSelection = importing || activeStage === "Draft";
-  const stageNames = { Initial: "Instagram reels", Uploaded: "Uploaded videos", Draft: "Drafts", Review: "In review", Live: "Live", "Import History": "Import history" };
+  const stageNames = { Initial: "Instagram reels", Uploaded: "Uploaded videos", Draft: "Drafts", Rejected: "Rejected", Review: "In review", Live: "Live", "Import History": "Import history" };
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [step, activeStage]);
@@ -3566,12 +3570,12 @@ function ListingStudio({
             {stageListings.map((listing) => <article className="studio-listing-row" key={listing.id}>
               {listing.poster_url ? <Image src={listing.poster_url} alt="" width={84} height={62} unoptimized/> : <span className="studio-listing-placeholder"><Video size={20}/></span>}
               <div><b>{listing.title}</b><small>{listing.locality}, {listing.city} · {money(listing.price_minor, listing.currency)}</small><code>{listing.instagram_media_id ? `Instagram Media ID ${listing.instagram_media_id}` : `Listing ${listing.id.slice(0, 8)}`}</code></div>
-              <span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : listing.status === "published" && !isListingAvailable(listing) ? "sold-out" : "live"}`}>
-                {listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : listing.status === "published" && !isListingAvailable(listing) ? "Sold out" : "Live"}
+              <span className={`studio-status ${listing.status === "draft" ? "draft" : listing.status === "pending_review" ? "review" : listing.status === "rejected" ? "rejected" : listing.status === "published" && !isListingAvailable(listing) ? "sold-out" : "live"}`}>
+                {listing.status === "pending_review" ? "Review" : listing.status === "draft" ? "Draft" : listing.status === "rejected" ? "Rejected" : listing.status === "published" && !isListingAvailable(listing) ? "Sold out" : "Live"}
               </span>
               <div className="studio-listing-actions">
                 {listing.status === "draft" && <button type="button" onClick={() => onEditListing(listing)}>Continue draft</button>}
-                <button type="button" onClick={() => onEditListing(listing)}>Edit details</button>
+                <button type="button" onClick={() => onEditListing(listing)}>{listing.status === "rejected" ? "Edit & resubmit" : "Edit details"}</button>
                 {listing.status === "published" && <a href={`/property/${listing.id}`}>View listing</a>}
                 {listing.status === "published" && <button
                   type="button"
@@ -3594,7 +3598,7 @@ function ListingStudio({
                 </button>
               </div>
             </article>)}
-            {stageReels.length === 0 && stageListings.length === 0 && <div className="studio-empty"><FileText size={24}/><b>{activeStage === "Initial" ? "No new reels" : `No ${activeStage.toLowerCase()} reels yet`}</b><p>{activeStage === "Initial" ? isConnected ? "Check Drafts for reels you already imported, or refresh to load new ones." : "Connect Instagram to fetch reels. Your saved drafts and listings stay here." : activeStage === "Draft" ? "Saved reel and property drafts will appear here automatically." : activeStage === "Review" ? "Listings submitted for approval will appear here." : "Approved and published listings will appear here."}</p></div>}
+            {stageReels.length === 0 && stageListings.length === 0 && <div className="studio-empty"><FileText size={24}/><b>{activeStage === "Initial" ? "No new reels" : `No ${activeStage.toLowerCase()} reels yet`}</b><p>{activeStage === "Initial" ? isConnected ? "Check Drafts for reels you already imported, or refresh to load new ones." : "Connect Instagram to fetch reels. Your saved drafts and listings stay here." : activeStage === "Draft" ? "Saved reel and property drafts will appear here automatically." : activeStage === "Rejected" ? "Rejected reels and listings that need fixes will appear here." : activeStage === "Review" ? "Listings submitted for approval will appear here." : "Approved and published listings will appear here."}</p></div>}
           </>}
   </>;
   return (
@@ -3607,7 +3611,7 @@ function ListingStudio({
           </div>}
         </header>
         {!editing && <nav className="posts-nav" aria-label="My posts" inert={saving || fetching}>
-              {(["Initial", "Uploaded", "Draft", "Review", "Live", "Import History"] as const).map(stage =>
+              {(["Initial", "Uploaded", "Draft", "Rejected", "Review", "Live", "Import History"] as const).map(stage =>
             <button key={stage} aria-current={activeStage === stage ? "page" : undefined} onClick={() => openStage(stage)}>
               {stageNames[stage]}{stage !== "Initial" && <span>{loadingSaved ? "…" : studioCounts[stage]}</span>}
             </button>)}
