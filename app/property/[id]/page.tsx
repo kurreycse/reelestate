@@ -10,13 +10,12 @@ import PropertyEngagement from "./PropertyEngagement";
 
 const client=()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL||"https://placeholder.supabase.co",process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"placeholder",{auth:{persistSession:false,autoRefreshToken:false}});
 async function getListing(id:string){if(!/^[0-9a-f-]{36}$/i.test(id))return null;const {data}=await client().rpc("get_public_listing",{p_listing_id:id});return data as Listing|null;}
-async function getListingImages(id:string){const {data}=await client().rpc("get_public_listing_images",{p_listing_id:id});return (data||[]) as {image_path:string}[];}
 const money=(minor:number,currency="INR")=>new Intl.NumberFormat("en-IN",{style:"currency",currency,maximumFractionDigits:0}).format(minor/100);
 
 export async function generateMetadata({params}:{params:Promise<{id:string}>}):Promise<Metadata>{const {id}=await params;const listing=await getListing(id);if(!listing)return{title:"Property not found — ReelEstate"};const title=`${listing.title} — ReelEstate`;const description=`${listing.property_type} for ${listing.purpose} in ${listing.locality}, ${listing.city}. ${listing.description.slice(0,130)}`;return{title,description,alternates:{canonical:`/property/${listing.id}`},openGraph:{title,description,type:"website",url:`/property/${listing.id}`}};}
 
 export default async function PropertyPage({params}:{params:Promise<{id:string}>}) {
-  const {id}=await params;const listing=await getListing(id);if(!listing)notFound();const storage=client().storage;const [{data:video},{data:poster},imageRows]=await Promise.all([listing.video_path?storage.from("property-videos").createSignedUrl(listing.video_path,1800):Promise.resolve({data:null}),listing.poster_path?storage.from("property-posters").createSignedUrl(listing.poster_path,1800):Promise.resolve({data:null}),getListingImages(id)]);const gallery=(await Promise.all(imageRows.map(async (row)=> (await storage.from("property-posters").createSignedUrl(row.image_path,1800)).data?.signedUrl)).filter((url):url is string=>Boolean(url)));
+  const {id}=await params;const listing=await getListing(id);if(!listing)notFound();const storage=client().storage;const [{data:video},{data:poster}]=await Promise.all([listing.video_path?storage.from("property-videos").createSignedUrl(listing.video_path,1800):Promise.resolve({data:null}),listing.poster_path?storage.from("property-posters").createSignedUrl(listing.poster_path,1800):Promise.resolve({data:null})]);
   const facts=[
     listing.bedrooms!=null&&["Bedrooms",`${listing.bedrooms}`],
     listing.bathrooms!=null&&["Bathrooms",`${listing.bathrooms}`],
@@ -32,7 +31,6 @@ export default async function PropertyPage({params}:{params:Promise<{id:string}>
     <main className="property-page property-detail-redesign">
       <section className="property-detail-shell">
         <div className="property-detail-left">
-          {gallery.length > 0 && <section className="property-photo-gallery" aria-label="Property photos">{gallery.map((url,index)=><img key={url} src={url} alt={"Property photo " + (index + 1)} loading={index === 0 ? "eager" : "lazy"} />)}</section>}
           <PropertyEngagement listing={listing} videoUrl={video?.signedUrl} posterUrl={poster?.signedUrl}/>
           <section className="property-about-section">
             <h2>About this home</h2>
