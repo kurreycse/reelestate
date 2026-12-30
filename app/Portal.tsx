@@ -3525,7 +3525,11 @@ function ListingStudio({
             <label>Property type<select value={details.propertyType} onChange={(event) => updateReelDetails(reel.id, { propertyType: event.target.value })}><option value="">Select property type</option><option>Apartment</option><option>Villa</option><option>Independent house</option><option>Plot</option><option>Commercial</option></select></label>
             <label>City<select value={details.city} onChange={(event) => updateReelDetails(reel.id, { city: event.target.value, locality: "" })}><option value="">Select city</option>{(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}</select></label>
           </div>
-          <label>Locality<input disabled={!details.city} value={details.locality} maxLength={150} onChange={(event) => updateReelDetails(reel.id, { locality: event.target.value })} /></label>
+          <label>Locality<select disabled={!details.city} value={details.locality} onChange={(event) => updateReelDetails(reel.id, { locality: event.target.value })}>
+            <option value="">{details.city ? "Select locality" : "Select city first"}</option>
+            {details.city && Object.hasOwn(CITY_LOCALITIES, details.city) && !(CITY_LOCALITIES[details.city as SupportedCity] as readonly string[]).includes(details.locality) && details.locality && <option value={details.locality}>{details.locality}</option>}
+            {(Object.hasOwn(CITY_LOCALITIES, details.city) ? CITY_LOCALITIES[details.city as SupportedCity] : []).map((locality) => <option key={locality}>{locality}</option>)}
+          </select></label>
           <label>Description<textarea value={details.description} minLength={20} maxLength={2000} onChange={(event) => updateReelDetails(reel.id, { description: event.target.value })} rows={3} /></label>
           <label>Posted by<select value={details.postedBy} onChange={event => updateReelDetails(reel.id, { postedBy: event.target.value as ImportedReelDetails["postedBy"] })}>
             <option value="">Select role</option>
