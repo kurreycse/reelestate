@@ -1176,7 +1176,9 @@ function Marketplace({
         if (requestId !== latestFeedRequest.current) return;
         setItems((current) =>
           reset
-            ? [...DUMMY_LISTINGS, ...withPosters]
+            ? [...withPosters, ...DUMMY_LISTINGS].sort((a, b) =>
+                (b.published_at || "").localeCompare(a.published_at || "") || b.id.localeCompare(a.id),
+              )
             : [
                 ...current,
                 ...withPosters.filter(
