@@ -3641,6 +3641,12 @@ function ListingDetailsModal({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [editCity, setEditCity] = useState(listing.city);
+  const editLocalities: readonly string[] = Object.hasOwn(CITY_LOCALITIES, editCity)
+    ? CITY_LOCALITIES[editCity as SupportedCity] : [];
+  const [editLocality, setEditLocality] = useState(
+    editLocalities.includes(listing.locality) ? listing.locality : "__custom__",
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -3657,7 +3663,7 @@ function ListingDetailsModal({
       purpose: String(form.get("purpose") || ""),
       price_minor: Math.round(Number(form.get("price")) * 100),
       city: String(form.get("city") || "").trim(),
-      locality: String(form.get("locality") || "").trim(),
+      locality: String(form.get("locality") === "__custom__" ? form.get("custom_locality") : form.get("locality") || form.get("locality_value") || "").trim(),
       description: String(form.get("description") || "").trim(),
       contact_preference: String(form.get("contact_preference") || ""),
       contact_phone: String(form.get("contact_phone") || "").trim(),
@@ -3708,9 +3714,17 @@ function ListingDetailsModal({
           </div>
           <label>Sale price / monthly rent (₹)<input name="price" type="number" min="1" step="1" defaultValue={listing.price_minor / 100} required /></label>
           <div className="form-grid two">
-            <label>City<input name="city" defaultValue={listing.city} required minLength={2} maxLength={100} /></label>
-            <label>Locality<input name="locality" defaultValue={listing.locality} required minLength={2} maxLength={150} /></label>
+            <label>City<select name="city" value={editCity} onChange={(event) => { setEditCity(event.target.value); setEditLocality(""); }} required>
+              {(Object.keys(CITY_LOCALITIES) as SupportedCity[]).map((city) => <option key={city}>{city}</option>)}
+            </select></label>
+            <label>Locality<select name="locality" value={editLocality} onChange={(event) => setEditLocality(event.target.value)} required>
+              <option value="">Select locality</option>
+              {editLocalities.map((locality) => <option key={locality}>{locality}</option>)}
+              <option value="__custom__">Other / Add new locality</option>
+            </select></label>
           </div>
+          {editLocality === "__custom__" && <label>New locality<input name="custom_locality" defaultValue={listing.locality} required minLength={2} maxLength={150} autoFocus /></label>}
+          {editLocality !== "__custom__" && <input type="hidden" name="locality_value" value={editLocality} />}
           <div className="form-grid two">
             <label>Bedrooms<input name="bedrooms" type="number" min="0" max="20" defaultValue={listing.bedrooms ?? ""} /></label>
             <label>Bathrooms<input name="bathrooms" type="number" min="0" max="20" defaultValue={listing.bathrooms ?? ""} /></label>
