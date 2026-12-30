@@ -3484,6 +3484,10 @@ function ListingStudio({
       {reel.media_url ? <video className="instagram-reel-player" controls playsInline preload="none" poster={reel.thumbnail_url} aria-label={`Play reel: ${reel.caption || "Instagram reel"}`}><source src={reel.media_url} /></video> : <div className="instagram-reel-player instagram-reel-placeholder"><Video size={22} /></div>}
       {step === "Select" && <div className="studio-caption-block"><p>{details?.title || reel.caption || "Instagram reel"}</p></div>}
       {step === "Select" && <small className="reel-status">{publishedLabel}</small>}
+      {step === "Select" && reel.listingStatus === "rejected" && <div className="studio-rejection-note" role="alert">
+        <CircleAlert size={15} />
+        <span><b>Reason for rejection</b>{linkedListing?.rejection_note || "Please review the listing details and make the requested corrections before resubmitting."}</span>
+      </div>}
       {reel.permalink && !reel.media_url && <a className="instagram-reel-open" href={reel.permalink} target="_blank" rel="noreferrer">View original on Instagram ↗</a>}
       {step === "Select" && (reel.isDraft || reel.listingStatus === "rejected") && <button className="studio-button-secondary" onClick={() => {
         setSelectedReelIds([reel.id]);
