@@ -3592,3 +3592,6 @@ html,body{background:#f7f5eb;color:#17392f}
 @media(max-width:359px) {
   .home-hero-search .home-search-field:not(.home-location-query) { grid-column:1/-1; border:0; }
 }
+.property-page-video.has-photo{height:auto;min-height:0;aspect-ratio:auto;background:#111827}
+.property-page-video.has-photo .property-photo-full{display:block;width:100%;height:auto;max-height:82svh;object-fit:contain}
+.property-page-video.has-photo .property-poster-fallback span{display:none}
