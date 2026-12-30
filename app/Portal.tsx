@@ -1806,7 +1806,13 @@ function PostForm({
   const [error, setError] = useState("");
   const [video, setVideo] = useState<File | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
-  const [mediaSource, setMediaSource] = useState<"instagram" | "upload">(
+  const [coverPhoto, setCoverPhoto] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const photoPreview = useMemo(() => photos[0] ? URL.createObjectURL(photos[0]) : "", [photos]);
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
+  const [mediaSource, setMediaSource] = useState<"instagram" | "upload" | "photos">(
     (initial ? initial.instagram_source_url && !initial.video_path : startWithLink) ? "instagram" : "upload",
   );
   const [instagramUrl, setInstagramUrl] = useState(initial?.instagram_source_url || "");
@@ -1914,6 +1920,25 @@ function PostForm({
     };
     probe.src = url;
   };
+  const selectCoverPhoto = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+      setError("Choose a JPG, PNG or WEBP photo up to 10 MB.");
+      return;
+    }
+    setError("");
+    setCoverPhoto(file);
+    setPoster(file);
+  };
+  const selectPhotos = (files: FileList | null) => {
+    const selected = Array.from(files || []).filter((file) => file.type.startsWith("image/"));
+    if (selected.length !== 1 || selected.some((file) => file.size > 5 * 1024 * 1024)) {
+      setError("Choose exactly one image up to 5 MB.");
+      return;
+    }
+    setError("");
+    setPhotos(selected);
+  };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!user) {
@@ -1927,6 +1952,10 @@ function PostForm({
     const canonicalInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
     if (mediaSource === "instagram" && !canonicalInstagramUrl) {
       setError("Enter a public Instagram Reel or post link using /reel/, /reels/ or /p/.");
+      return;
+    }
+    if (mediaSource === "photos" && !photos.length) {
+      setError("Choose one property image.");
       return;
     }
     if (mediaSource === "upload" && ((!initial && (!video || !poster)) || (video && !poster))) {
@@ -1944,6 +1973,27 @@ function PostForm({
     setProgress(12);
     setError("");
     const id = initial?.id || crypto.randomUUID();
+    if (mediaSource === "photos" && !initial) {
+      const imagePaths = [user.id + "/" + id + ".jpg"];
+      const uploads = await Promise.all(imagePaths.map((path, index) => supabase.storage.from("property-posters").upload(path, photos[index], { contentType: photos[index].type, upsert: false })));
+      if (uploads.some((result) => result.error)) {
+        await supabase.storage.from("property-posters").remove(imagePaths);
+        setError("One or more images could not be uploaded. Please retry.");
+        setBusy(false);
+        return;
+      }
+      const photoData = { title: form.get("title"), property_type: form.get("type"), purpose, price_minor: Math.round(Number(form.get("price")) * 100), city: form.get("city"), locality: form.get("locality"), description: form.get("description"), contact_preference: form.get("contact"), contact_phone: form.get("phone"), posted_by: form.get("posted_by"), amenities: form.getAll("amenities").map(String) };
+      const { error: photoError } = await supabase.rpc("create_photo_listing", { p_owner_id: user.id, p_data: photoData, p_images: imagePaths });
+      if (photoError) {
+        await supabase.storage.from("property-posters").remove(imagePaths);
+        setError("The photo listing could not be created. Please retry.");
+        setBusy(false);
+        return;
+      }
+      setProgress(100);
+      setSubmittedStatus(targetStatus);
+      return;
+    }
     const ext = video?.name.split(".").pop()?.toLowerCase() || "mp4";
     const path = mediaSource === "upload" ? initial?.video_path || `${user.id}/${id}.${ext}` : null;
     const posterPath = mediaSource === "upload" ? initial?.poster_path || `${user.id}/${id}.jpg` : null;
@@ -1965,7 +2015,7 @@ function PostForm({
       const posterUpload = await supabase.storage
         .from("property-posters")
         .upload(posterPath, poster, {
-          contentType: "image/jpeg",
+          contentType: coverPhoto?.type || poster.type || "image/jpeg",
           upsert: Boolean(initial),
         });
       if (posterUpload.error) {
@@ -2058,7 +2108,7 @@ function PostForm({
       <section className="workspace publisher-preview publisher-form">
         <div className="publisher-preview-header"><div><span className="eyebrow">Listing preview</span><h1>See how visitors will see your property</h1></div><button className="secondary" onClick={() => setPreviewData(null)}>Edit details</button></div>
         <div className="publisher-preview-layout">
-          <div className="publisher-preview-media">{mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
+          <div className="publisher-preview-media">{mediaSource === "photos" && photoPreview ? <img src={photoPreview} alt="Property preview" /> : mediaSource === "instagram" && normalizedInstagramUrl ? <iframe src={`${normalizedInstagramUrl.replace(/\/+$/, "")}/embed/`} title="Instagram Reel preview" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/> : preview ? <video src={preview} controls playsInline /> : <div className="video-loading">Video unavailable</div>}</div>
           <article className="publisher-preview-card">
             <span className="eyebrow">{previewData.type} · For {purpose}</span>
             <h2>{previewData.title}</h2>
@@ -2109,6 +2159,7 @@ function PostForm({
               >
                 Upload
               </button>
+              <button type="button" className={mediaSource === "photos" ? "selected" : ""} aria-pressed={mediaSource === "photos"} onClick={() => { setMediaSource("photos"); setError(""); }}>Photos</button>
               <button
                 type="button"
                 onClick={() => {
@@ -2146,7 +2197,18 @@ function PostForm({
             </div>
           )}
 
-          {mediaSource === "instagram" ? (
+          {mediaSource === "photos" ? (
+            <div className="post-media-block">
+              <label className="drop post-drop-compact">
+                <Upload />
+                <b>Upload property photos</b>
+                <span>JPG, PNG or WEBP · 1 image · up to 5 MB</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => selectPhotos(e.target.files)} />
+              </label>
+              {photoPreview && <div className="post-photo-preview"><img src={photoPreview} alt="Selected property preview" /></div>}
+              {photos.length > 0 && <small className="post-upload-hint">{photos.length} photo{photos.length === 1 ? "" : "s"} selected.</small>}
+            </div>
+          ) : mediaSource === "instagram" ? (
             <div className="post-media-block">
               <label>
                 Paste Reel link from Instagram
@@ -2192,6 +2254,11 @@ function PostForm({
                   />
                 </label>
               )}
+              <label className="replace">
+                {coverPhoto || initial?.poster_url ? "Replace cover photo" : "Add a cover photo (optional)"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => selectCoverPhoto(e.target.files?.[0])} />
+              </label>
+              <small className="post-upload-hint">This photo is shown as the listing cover image. Your video remains the main walkthrough.</small>
             </div>
           )}
 
@@ -2365,7 +2432,7 @@ function PostForm({
                   <option value="whatsapp">WhatsApp only</option>
                 </select>
               </label>
-              {propertyType && propertyType !== "Plot" && (
+              {propertyType && (
                 <label>
                   Furnishing
                   <select
@@ -2452,7 +2519,7 @@ function PostForm({
                       min="0"
                     />
                   </label>
-                  {!["Plot", "Commercial"].includes(propertyType) && (
+                  {true && (
                     <label>
                       Preferred tenant
                       <select
@@ -2485,7 +2552,7 @@ function PostForm({
                   placeholder="Optional"
                 />
               </label>
-              {!["Plot", "Commercial"].includes(propertyType) && (
+              {true && (
                 <label>
                   Bedrooms
                   <input
@@ -2498,7 +2565,7 @@ function PostForm({
                   />
                 </label>
               )}
-              {propertyType !== "Plot" && (
+              {true && (
                 <label>
                   Bathrooms
                   <input
@@ -2511,7 +2578,7 @@ function PostForm({
                   />
                 </label>
               )}
-              {propertyType !== "Plot" && (
+              {true && (
                 <>
                   <label>
                     Built-up area (sq.ft.)
@@ -2586,7 +2653,7 @@ function PostForm({
                 </select>
               </label>
             </div>
-            {propertyType !== "Plot" && (
+            {true && (
               <fieldset className="amenities">
                 <legend>Amenities</legend>
                 {[
@@ -2763,7 +2830,7 @@ function ListingStudio({
   listings: Listing[];
   onEditListing: (listing: Listing) => void;
 }) {
-  const [activeStage, setActiveStage] = useState<"Initial" | "Draft" | "Review" | "Live" | "Import History">("Initial");
+  const [activeStage, setActiveStage] = useState<"Initial" | "Uploaded" | "Draft" | "Review" | "Live" | "Import History">("Initial");
   const [step, setStep] = useState<ImportStep>("Connect");
   function openStage(stage: typeof activeStage) {
     setActiveStage(stage);
@@ -3188,6 +3255,7 @@ function ListingStudio({
   const historyReels = reels.filter((reel) => reel.isDraft || reel.listingId);
   const studioCounts = {
     Initial: newReels.length,
+    Uploaded: studioListings.length,
     Draft: savedDrafts.length + draftListings.length,
     Review: reviewReels.length + reviewListings.length,
     Live: liveReels.length + liveListings.length,
@@ -3198,7 +3266,8 @@ function ListingStudio({
     : activeStage === "Review" ? visibleSubmitted.filter((reel) => reel.listingStatus === "pending_review")
     : activeStage === "Live" ? visibleSubmitted.filter((reel) => reel.listingStatus === "approved" || reel.listingStatus === "published")
     : [];
-  const stageListings = activeStage === "Draft" ? draftListings
+  const stageListings = activeStage === "Uploaded" ? studioListings
+    : activeStage === "Draft" ? draftListings
     : activeStage === "Review" ? reviewListings
     : activeStage === "Live" ? liveListings
     : [];
@@ -3476,7 +3545,7 @@ function ListingStudio({
   const editing = step === "Details" || step === "Review";
   const importing = activeStage === "Initial";
   const showSelection = importing || activeStage === "Draft";
-  const stageNames = { Initial: "Import reels", Draft: "Drafts", Review: "In review", Live: "Live", "Import History": "History" };
+  const stageNames = { Initial: "Instagram reels", Uploaded: "Uploaded videos", Draft: "Drafts", Review: "In review", Live: "Live", "Import History": "Import history" };
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [step, activeStage]);
@@ -3493,6 +3562,7 @@ function ListingStudio({
               </span>
               <div className="studio-listing-actions">
                 {listing.status === "draft" && <button type="button" onClick={() => onEditListing(listing)}>Continue draft</button>}
+                <button type="button" onClick={() => onEditListing(listing)}>Edit details</button>
                 {listing.status === "published" && <a href={`/property/${listing.id}`}>View listing</a>}
                 {listing.status === "published" && <button
                   type="button"
@@ -3528,7 +3598,7 @@ function ListingStudio({
           </div>}
         </header>
         {!editing && <nav className="posts-nav" aria-label="My posts" inert={saving || fetching}>
-          {(["Initial", "Draft", "Review", "Live", "Import History"] as const).map(stage =>
+              {(["Initial", "Uploaded", "Draft", "Review", "Live", "Import History"] as const).map(stage =>
             <button key={stage} aria-current={activeStage === stage ? "page" : undefined} onClick={() => openStage(stage)}>
               {stageNames[stage]}{stage !== "Initial" && <span>{loadingSaved ? "…" : studioCounts[stage]}</span>}
             </button>)}
@@ -3598,7 +3668,7 @@ function ListingDetailsModal({
       project_name: String(form.get("project_name") || "").trim() || null,
       posted_by: String(form.get("posted_by") || ""),
     };
-    const { error } = await supabase.rpc("update_my_listing_details", {
+    const { error } = await supabase.rpc(listing.status === "published" ? "update_my_live_listing_details" : "update_my_listing_details", {
       p_listing_id: listing.id,
       p_data: details,
     });
@@ -3627,7 +3697,7 @@ function ListingDetailsModal({
     <div className="modal-backdrop" role="presentation">
       <div className={`auth-modal ${marketStyles.detailsModal}`} role="dialog" aria-modal="true" aria-labelledby="listing-details-title">
         <button className="icon-btn close" type="button" onClick={onClose} aria-label="Close"><X /></button>
-        <span className="eyebrow">Edit listing details</span>
+        <span className="eyebrow">{listing.status === "published" ? "Edit live reel details" : "Edit listing details"}</span>
         <h2 id="listing-details-title">{listing.title}</h2>
         <p className="modal-intro">{stageMessage}</p>
         <form onSubmit={submit}>
@@ -3995,8 +4065,8 @@ function Dashboard({
                     year: "numeric",
                   })}
                 </small>
-                <button type="button" className="secondary" onClick={() => setDetailsListing(x)}>
-                  Edit details
+                <button type="button" className="secondary" onClick={() => setDetailsListing(x)} aria-label={`Edit details: ${x.title}`}>
+                  {x.status === "published" ? "Edit live reel" : "Edit details"}
                 </button>
                 <button
                   type="button"
@@ -4464,6 +4534,37 @@ export default function Portal() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
+    // A session can be revoked in another tab or from the Supabase dashboard.
+    // Revalidate when this tab becomes active so a stale cached token does not
+    // leave the header looking authenticated.
+    let checking = false;
+    async function validateSession() {
+      if (checking) return;
+      checking = true;
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error || !data.user) {
+          await supabase.auth.signOut({ scope: "local" });
+          setSession(null);
+          setProfile(null);
+          setProfileLoadedFor(null);
+          setMine([]);
+          setEnquiries([]);
+          setQueue([]);
+          setAnalyticsItems([]);
+        }
+      } finally {
+        checking = false;
+      }
+    }
+    window.addEventListener("focus", validateSession);
+    document.addEventListener("visibilitychange", validateSession);
+    return () => {
+      window.removeEventListener("focus", validateSession);
+      document.removeEventListener("visibilitychange", validateSession);
+    };
+  }, []);
+  useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
@@ -4651,7 +4752,7 @@ export default function Portal() {
           </button>
         </nav>
         <div className="account">
-          {session ? (
+          {session && profile ? (
             <>
               <button className="user-chip" onClick={() => setMenu(!menu)}>
                 <span>{profile?.first_name?.[0] || <UserRound />}</span>
