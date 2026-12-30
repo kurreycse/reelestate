@@ -147,6 +147,7 @@ const CITY_LOCALITIES = {
     "Avanti Vihar",
     "Devendra Nagar",
     "Kamal Vihar",
+    "Kachna",
     "Khamardih",
     "Mowa",
     "Naya Raipur",
