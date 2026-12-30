@@ -64,6 +64,7 @@ type View = "feed" | "post" | "dashboard" | "admin" | "welcome";
 
 const INSTAGRAM_TOKEN_KEY = "reelestate-instagram-access-token";
 const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
+const REELESTATE_PROMO_VIDEO_URL = "https://uyizcipakauppzhmeqxu.supabase.co/storage/v1/object/public/site-assets/reelestate-promo-v3.mp4";
 
 function normalizeInstagramReelUrl(value: string) {
   try {
@@ -1616,6 +1617,20 @@ function Marketplace({
           </div>
         </section>
       </div>
+
+      <section className="home-promo-video" aria-labelledby="home-promo-video-heading">
+        <div className="home-section-inner">
+          <div className="home-promo-video-copy">
+            <span className="eyebrow">See ReelEstate in action</span>
+            <h2 id="home-promo-video-heading">Property discovery, made simple.</h2>
+            <p>Watch how buyers, renters, owners and brokers use ReelEstate to move from a walkthrough to a real conversation.</p>
+          </div>
+          <video className="home-promo-video-player" controls playsInline preload="metadata">
+            <source src={REELESTATE_PROMO_VIDEO_URL} type="video/mp4" />
+            Your browser does not support video playback.
+          </video>
+        </div>
+      </section>
 
       <section className="home-types-section" aria-labelledby="market-home-types-heading">
         <div className="home-section-inner">
