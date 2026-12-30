@@ -1836,7 +1836,7 @@ function PostForm({
   const localities: readonly string[] = Object.hasOwn(CITY_LOCALITIES, propertyCity)
     ? CITY_LOCALITIES[propertyCity as SupportedCity] : [];
   const [propertyLocality, setPropertyLocality] = useState(
-    initialLocality && !localities.includes(initialLocality) ? "__custom__" : initialLocality,
+    initialLocality,
   );
   const normalizedInstagramUrl = normalizeInstagramReelUrl(instagramUrl);
   useEffect(() => {
@@ -2306,6 +2306,7 @@ function PostForm({
                   required
                 >
                   <option value="">{propertyCity ? "Select locality" : "Select city first"}</option>
+                  {initialLocality && !localities.includes(initialLocality) && <option value={initialLocality}>{initialLocality}</option>}
                   {localities.map((value) => (
                     <option key={value}>{value}</option>
                   ))}
