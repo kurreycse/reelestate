@@ -4330,6 +4330,8 @@ function Admin({
               <div className="review-video">
                 {selected.video_url ? (
                   <video src={selected.video_url} controls playsInline />
+                ) : selected.poster_url ? (
+                  <img src={selected.poster_url} alt="Property preview" />
                 ) : selected.instagram_source_url ? (
                   <iframe
                     src={`${selected.instagram_source_url.replace(/\/+$/, "")}/embed/`}
@@ -4499,6 +4501,13 @@ export default function Portal() {
                     .createSignedUrl(x.video_path, 3600)
                 ).data?.signedUrl
               : undefined,
+              poster_url: x.poster_path
+                ? (
+                    await supabase.storage
+                      .from("property-posters")
+                      .createSignedUrl(x.poster_path, 3600)
+                  ).data?.signedUrl
+                : undefined,
           })),
         );
         setQueue(signed);
