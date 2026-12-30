@@ -4477,6 +4477,7 @@ export default function Portal() {
   const [queue, setQueue] = useState<Listing[]>([]);
   const [analyticsItems, setAnalyticsItems] = useState<Listing[]>([]);
   const [editing, setEditing] = useState<Listing | null>(null);
+  const returnViewRef = useRef<View | null>(null);
   const [publisherSource, setPublisherSource] = useState<"source" | "direct" | "link">("direct");
   const [instagramImportQueue, setInstagramImportQueue] = useState<ImportedInstagramReel[]>([]);
   const [instagramQueueTotal, setInstagramQueueTotal] = useState(0);
@@ -4725,8 +4726,22 @@ export default function Portal() {
       video_url: video.data?.signedUrl,
       poster_url: poster.data?.signedUrl,
     });
+    returnViewRef.current = view;
+    window.history.pushState({ portalView: "post" }, "", "?view=post");
     setView("post");
   }
+  useEffect(() => {
+    const handlePopState = () => {
+      if (!returnViewRef.current) return;
+      const previousView = returnViewRef.current;
+      returnViewRef.current = null;
+      setEditing(null);
+      setPublisherSource("source");
+      setView(previousView);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
   const isStaff = Boolean(
     session && profile && ["moderator", "admin"].includes(profile.role),
   );
