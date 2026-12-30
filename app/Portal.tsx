@@ -3234,9 +3234,10 @@ function ListingStudio({
     .filter((reel) => selectedReelIds.includes(reel.id))
     .map((reel) => ({ ...reel, listingDetails: reelDetails[reel.id] }));
   const savedDrafts = useMemo(() => reels.filter((reel) => reel.isDraft), [reels]);
+  const rejectedReels = useMemo(() => reels.filter((reel) => reel.listingStatus === "rejected"), [reels]);
   const submittedReels = useMemo(() => reels.filter((reel) => Boolean(reel.listingId)), [reels]);
   const newReels = useMemo(() => reels.filter((reel) => !reel.listingId && !reel.isDraft), [reels]);
-  const visibleDrafts = useMemo(() => savedDrafts.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [savedDrafts, reelSearch]);
+  const visibleDrafts = useMemo(() => [...savedDrafts, ...rejectedReels].filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [savedDrafts, rejectedReels, reelSearch]);
   const visibleSubmitted = useMemo(() => submittedReels.filter((reel) => !reelSearch.trim() || reel.caption.toLowerCase().includes(reelSearch.trim().toLowerCase())), [submittedReels, reelSearch]);
   const visibleReels = useMemo(() => {
     const query = reelSearch.trim().toLowerCase();
@@ -3260,7 +3261,7 @@ function ListingStudio({
   const studioCounts = {
     Initial: newReels.length,
     Uploaded: studioListings.length,
-    Draft: savedDrafts.length + draftListings.length,
+    Draft: savedDrafts.length + rejectedReels.length + draftListings.length,
     Review: reviewReels.length + reviewListings.length,
     Live: liveReels.length + liveListings.length,
     "Import History": historyReels.length,
@@ -3480,12 +3481,12 @@ function ListingStudio({
       {step === "Select" && <div className="studio-caption-block"><p>{details?.title || reel.caption || "Instagram reel"}</p></div>}
       {step === "Select" && <small className="reel-status">{publishedLabel}</small>}
       {reel.permalink && !reel.media_url && <a className="instagram-reel-open" href={reel.permalink} target="_blank" rel="noreferrer">View original on Instagram ↗</a>}
-      {step === "Select" && reel.isDraft && <button className="studio-button-secondary" onClick={() => {
+      {step === "Select" && (reel.isDraft || reel.listingStatus === "rejected") && <button className="studio-button-secondary" onClick={() => {
         setSelectedReelIds([reel.id]);
         setNotice("");
         setError("");
         setStep("Details");
-      }}>Continue draft <ArrowRight size={16}/></button>}
+      }}>{reel.listingStatus === "rejected" ? "Edit & resubmit" : "Continue draft"} <ArrowRight size={16}/></button>}
       {linkedListing && <div className="studio-listing-actions studio-reel-listing-actions">
         {linkedListing.status === "published" && <button
           type="button"
