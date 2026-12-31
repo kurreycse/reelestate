@@ -3505,7 +3505,7 @@ html,body{background:#f7f5eb;color:#17392f}
   padding:clamp(36px,4vw,64px) 18px 56px;
   background:linear-gradient(#fffdf6,#f4f1df);
 }
-.home-hero-copy>p{margin-left:0;margin-right:0}.home-hero-search{margin-left:0}.home-hero-video{padding:clamp(24px,4vw,56px) clamp(20px,5vw,64px) clamp(24px,4vw,56px) 0}.home-hero-video-player{display:block;width:100%;aspect-ratio:16 / 9;max-height:560px;object-fit:contain;border-radius:22px;background:#10251d;box-shadow:0 18px 45px rgba(23,57,47,.18)}
+.home-hero-copy>p{margin-left:0;margin-right:0}.home-hero-search{margin-left:0}.home-hero-video{padding:clamp(24px,4vw,56px) clamp(20px,5vw,64px) clamp(24px,4vw,56px) 0}.home-hero-video-player{display:block;width:100%;aspect-ratio:9 / 16;max-height:560px;object-fit:contain;background:transparent;border-radius:22px;box-shadow:0 18px 45px rgba(23,57,47,.18)}
 .home-hero .home-intro{grid-column:1 / -1}
 .street-art { position:absolute; inset:0; z-index:-1; pointer-events:none; color:#477466; overflow:hidden; }
 .street-art svg { position:absolute; bottom:-1px; width:min(24vw,430px); height:auto; }
@@ -3570,7 +3570,7 @@ html,body{background:#f7f5eb;color:#17392f}
 .home-hero .home-intro-content { width:min(100%,1190px); }
 .home-hero .home-intro h2 { font-size:clamp(24px,2vw,32px); text-align:center; margin-bottom:30px; }
 .home-hero .home-intro ul { grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(22px,4vw,64px); }
-@media(max-width:800px){.home-hero{display:block}.home-hero-copy{text-align:center;align-items:center}.home-hero-copy>p{margin-left:auto;margin-right:auto}.home-hero-search{margin-left:auto;margin-right:auto}.home-hero-video{padding:0 20px 36px}.home-hero-video-player{aspect-ratio:16 / 9;max-height:none}.home-hero-review{max-width:100%}}
+@media(max-width:800px){.home-hero{display:block}.home-hero-copy{text-align:center;align-items:center}.home-hero-copy>p{margin-left:auto;margin-right:auto}.home-hero-search{margin-left:auto;margin-right:auto}.home-hero-video{padding:0 20px 36px}.home-hero-video-player{aspect-ratio:9 / 16;max-height:none}.home-hero-review{max-width:100%}}
 @media(max-width:1050px) {
   .street-art svg { width:19vw; }
   .home-hero-intents button { padding:12px; }
