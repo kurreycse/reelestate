@@ -4866,7 +4866,7 @@ export default function Portal() {
           >
             <Menu />
           </button>
-          {!session && menu && (
+          {menu && (
             <div className="account-menu mobile-only-menu">
               <button onClick={() => { setMenu(false); setActiveFeedTab("explore"); setView("feed"); }}>
                 <Search /> Discover
@@ -4880,9 +4880,7 @@ export default function Portal() {
               <button onClick={() => { setMenu(false); setShowFeedback(true); }}>
                 <MessageSquare /> Feedback
               </button>
-              <button onClick={() => { setMenu(false); setLogin(true); }}>
-                <UserRound /> Log in
-              </button>
+              {!session && <button onClick={() => { setMenu(false); setLogin(true); }}><UserRound /> Log in</button>}
             </div>
           )}
         </div>
