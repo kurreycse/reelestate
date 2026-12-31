@@ -1583,7 +1583,7 @@ function Marketplace({
           <small className="home-hero-review">Listings are reviewed before publication. Confirm ownership and availability before visiting.</small>
         </div>
         <div className="home-hero-video" aria-label="ReelEstate promotional video">
-          <video className="home-hero-video-player" controls playsInline preload="metadata">
+          <video className="home-hero-video-player" controls playsInline preload="auto">
             <source src={REELESTATE_PROMO_VIDEO_URL} type="video/mp4" />
             Your browser does not support video playback.
           </video>
