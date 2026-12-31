@@ -3607,3 +3607,11 @@ html,body{background:#f7f5eb;color:#17392f}
 .property-page-video.has-photo .property-poster-fallback{height:auto;min-height:0;aspect-ratio:auto;padding:0;background-size:contain!important;background-repeat:no-repeat;background-position:center}
 .property-page-video.has-photo .property-photo-full{display:block;width:100%;height:auto;max-height:82svh;object-fit:contain}
 .property-page-video.has-photo .property-poster-fallback span{display:none}
+.app-shell .topbar{overflow:visible}
+@media(max-width:900px){
+  .app-shell>.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding:0 18px}
+  .app-shell>.topbar nav{display:flex;order:3;flex:0 0 100%;width:100%;margin:0 -18px;overflow-x:auto;white-space:nowrap;border-top:1px solid rgba(21,54,45,.1);scrollbar-width:none}
+  .app-shell>.topbar nav::-webkit-scrollbar{display:none}
+  .app-shell>.topbar nav button{flex:none;padding:10px 14px;font-size:12px}
+  .app-shell>.topbar .mobile-menu{display:none}
+}
