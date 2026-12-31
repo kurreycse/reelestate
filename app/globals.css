@@ -3615,4 +3615,4 @@ html,body{background:#f7f5eb;color:#17392f}
   .app-shell>.topbar nav button{flex:none;padding:8px 7px;font-size:10px}
   .app-shell>.topbar .mobile-menu{display:none}
 }
-@media(max-width:520px){.app-shell>.topbar .logo b{font-size:16px}.app-shell>.topbar nav button{padding-inline:5px;font-size:9px}.app-shell>.topbar .sign-in{padding:8px 10px;font-size:10px}}
+@media(max-width:520px){.app-shell>.topbar{gap:4px;padding-inline:8px}.app-shell>.topbar .logo{display:none}.app-shell>.topbar nav{overflow:visible;justify-content:space-between}.app-shell>.topbar nav button{padding-inline:3px;font-size:9px}.app-shell>.topbar .sign-in{padding:8px 9px;font-size:10px}}
