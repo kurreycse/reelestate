@@ -64,7 +64,7 @@ type View = "feed" | "post" | "dashboard" | "admin" | "welcome";
 
 const INSTAGRAM_TOKEN_KEY = "reelestate-instagram-access-token";
 const INSTAGRAM_ACCOUNT_KEY = "reelestate-instagram-account";
-const REELESTATE_PROMO_VIDEO_URL = "https://uyizcipakauppzhmeqxu.supabase.co/storage/v1/object/public/site-assets/reelestate-promo-v3.mp4";
+const REELESTATE_PROMO_VIDEO_URL = "https://uyizcipakauppzhmeqxu.supabase.co/storage/v1/object/public/site-assets/reel/reelestate-16x9-narrated.mp4";
 
 function normalizeInstagramReelUrl(value: string) {
   try {
